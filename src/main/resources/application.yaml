@@ -1,0 +1,14 @@
+spring:
+  application:
+    name: e-invoicing-platform
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/einvoice}
+    username: ${DB_USER:einvoice}
+    password: ${DB_PASSWORD:local-dev-only}
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+server:
+  # There is no login yet (phase 3), so only this computer may connect.
+  address: 127.0.0.1
