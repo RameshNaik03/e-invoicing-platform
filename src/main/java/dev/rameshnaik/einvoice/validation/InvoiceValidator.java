@@ -15,7 +15,7 @@ public class InvoiceValidator {
 
     public static InvoiceValidator withDefaultRules() {
         return new InvoiceValidator(List.of(
-                new RequiredFieldsRule(), new LineAmountRule(), new VatRule(), new TotalsRule()));
+                new RequiredFieldsRule(), new LineAmountRule(), new VatRule(), new TotalsRule(), new DateRule()));
     }
 
     public List<Finding> validate(Invoice invoice) {

@@ -64,6 +64,23 @@ class InvoiceValidatorTest {
         assertEquals(List.of(), codes(Samples.validWith("1190.00", "1190.0")));
     }
 
+    @Test
+    void findsDueDateBeforeIssueDate() {
+        List<Finding> findings = check(Samples.validWith(">2026-12-31</cbc:DueDate>", ">2026-11-15</cbc:DueDate>"));
+        assertEquals(List.of(Finding.error("DATE-01",
+                "The due date 2026-11-15 is before the issue date 2026-12-01.")), findings);
+    }
+
+    @Test
+    void acceptsDueDateOnIssueDate() {
+        assertEquals(List.of(), codes(Samples.validWith(">2026-12-31</cbc:DueDate>", ">2026-12-01</cbc:DueDate>")));
+    }
+
+    @Test
+    void missingDueDateIsLeftToRequiredFields() {
+        assertEquals(List.of("BR-CO-25"), codes(Samples.validWith("<cbc:DueDate>2026-12-31</cbc:DueDate>", "")));
+    }
+
     private List<Finding> check(byte[] file) {
         return validator.validate(parser.parse(file));
     }
