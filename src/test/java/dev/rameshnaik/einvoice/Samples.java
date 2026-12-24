@@ -19,9 +19,14 @@ public final class Samples {
         }
     }
 
-    /** The valid sample with one piece of text replaced. Fails if the text is not in the file. */
+    /** The valid UBL sample with one piece of text replaced. Fails if the text is not in the file. */
     public static byte[] validWith(String oldText, String newText) {
-        String xml = new String(bytes("valid.xml"), StandardCharsets.UTF_8);
+        return with("valid.xml", oldText, newText);
+    }
+
+    /** A sample with one piece of text replaced. Fails if the text is not in the file. */
+    public static byte[] with(String name, String oldText, String newText) {
+        String xml = new String(bytes(name), StandardCharsets.UTF_8);
         if (!xml.contains(oldText)) {
             throw new IllegalArgumentException("Not in the sample: " + oldText);
         }

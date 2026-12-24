@@ -54,6 +54,14 @@ class InvoiceApiIT {
     }
 
     @Test
+    void savesAValidCiiInvoice() throws Exception {
+        HttpResponse<String> created = upload("valid-cii.xml");
+        assertEquals(201, created.statusCode());
+        assertTrue(created.body().contains("READY_FOR_APPROVAL"));
+        assertTrue(created.body().contains("RE-2026-001"));
+    }
+
+    @Test
     void rejectsTheSameFileTwice() throws Exception {
         upload("valid.xml");
         assertEquals(409, upload("valid.xml").statusCode());

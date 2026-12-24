@@ -66,4 +66,11 @@ class XRechnungUblParserTest {
         assertThrows(InvalidInvoiceFileException.class,
                 () -> parser.parse(Samples.validWith("2026-12-01", "01.12.2026")));
     }
+
+    @Test
+    void rejectsCreditNotes() {
+        byte[] file = Samples.validWith("<cbc:InvoiceTypeCode>380<", "<cbc:InvoiceTypeCode>381<");
+        InvalidInvoiceFileException e = assertThrows(InvalidInvoiceFileException.class, () -> parser.parse(file));
+        assertEquals("Credit notes (type code 381) are not supported yet.", e.getMessage());
+    }
 }

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import dev.rameshnaik.einvoice.Samples;
 import dev.rameshnaik.einvoice.domain.Finding;
 import dev.rameshnaik.einvoice.domain.InvoiceStatus;
+import dev.rameshnaik.einvoice.parser.CiiInvoiceParser;
 import dev.rameshnaik.einvoice.parser.XRechnungUblParser;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -79,6 +80,11 @@ class InvoiceValidatorTest {
     @Test
     void missingDueDateIsLeftToRequiredFields() {
         assertEquals(List.of("BR-CO-25"), codes(Samples.validWith("<cbc:DueDate>2026-12-31</cbc:DueDate>", "")));
+    }
+
+    @Test
+    void validCiiInvoiceHasNoFindings() {
+        assertEquals(List.of(), validator.validate(new CiiInvoiceParser().parse(Samples.bytes("valid-cii.xml"))));
     }
 
     private List<Finding> check(byte[] file) {

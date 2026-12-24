@@ -1,6 +1,6 @@
 package dev.rameshnaik.einvoice;
 
-import dev.rameshnaik.einvoice.parser.XRechnungUblParser;
+import dev.rameshnaik.einvoice.parser.InvoiceReader;
 import dev.rameshnaik.einvoice.validation.InvoiceValidator;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -10,8 +10,8 @@ import org.springframework.context.annotation.Configuration;
 public class EngineConfig {
 
     @Bean
-    public XRechnungUblParser invoiceParser() {
-        return new XRechnungUblParser();
+    public InvoiceReader invoiceReader() {
+        return InvoiceReader.withDefaultParsers();
     }
 
     @Bean

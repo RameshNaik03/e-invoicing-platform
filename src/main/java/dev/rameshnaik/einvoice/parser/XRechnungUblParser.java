@@ -1,40 +1,39 @@
 package dev.rameshnaik.einvoice.parser;
 
+import static dev.rameshnaik.einvoice.parser.InvoiceXml.child;
+import static dev.rameshnaik.einvoice.parser.InvoiceXml.children;
+import static dev.rameshnaik.einvoice.parser.InvoiceXml.orZero;
+
 import dev.rameshnaik.einvoice.domain.Invoice;
 import dev.rameshnaik.einvoice.domain.Invoice.InvoiceLine;
 import dev.rameshnaik.einvoice.domain.Invoice.Totals;
 import dev.rameshnaik.einvoice.domain.Invoice.VatBreakdown;
-import java.io.ByteArrayInputStream;
-import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.Pattern;
-import javax.xml.XMLConstants;
-import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
-import javax.xml.parsers.ParserConfigurationException;
 import org.w3c.dom.Element;
-import org.w3c.dom.Node;
-import org.xml.sax.SAXException;
-import org.xml.sax.helpers.DefaultHandler;
 
-/** Reads the UBL form of an XRechnung. The CII form and ZUGFeRD follow in phase 2. */
-public class XRechnungUblParser {
+/** Reads the UBL form of an XRechnung. */
+public class XRechnungUblParser implements InvoiceParser {
 
     private static final String INVOICE_NS = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2";
     private static final String CAC = "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2";
     private static final String CBC = "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2";
-    private static final Pattern DECIMAL = Pattern.compile("[+-]?(\\d{1,18}(\\.\\d{0,10})?|\\.\\d{1,10})");
 
-    public Invoice parse(byte[] file) {
-        Element root = readXml(file);
-        if (!INVOICE_NS.equals(root.getNamespaceURI()) || !"Invoice".equals(root.getLocalName())) {
+    @Override
+    public boolean supports(Element root) {
+        return INVOICE_NS.equals(root.getNamespaceURI()) && "Invoice".equals(root.getLocalName());
+    }
+
+    @Override
+    public Invoice parse(Element root) {
+        if (!supports(root)) {
             throw new InvalidInvoiceFileException(
                     "This is not a UBL invoice. Only XRechnung files in UBL format are supported so far.");
         }
+        InvoiceXml.rejectCreditNote(text(root, "InvoiceTypeCode"));
         String currency = text(root, "DocumentCurrencyCode");
         Element taxTotal = taxTotalIn(currency, root);
         Element sums = child(root, CAC, "LegalMonetaryTotal");
@@ -63,28 +62,6 @@ public class XRechnungUblParser {
                         orZero(decimal(sums, "PrepaidAmount")),
                         orZero(decimal(sums, "PayableRoundingAmount")),
                         decimal(sums, "PayableAmount")));
-    }
-
-    /**
-     * Uploaded files are untrusted. Forbidding DOCTYPE blocks XXE attacks, where an XML file
-     * tricks the server into reading its own local files or calling other servers.
-     */
-    private static Element readXml(byte[] file) {
-        try {
-            DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-            factory.setNamespaceAware(true);
-            factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-            factory.setXIncludeAware(false);
-            factory.setExpandEntityReferences(false);
-            DocumentBuilder builder = factory.newDocumentBuilder();
-            builder.setErrorHandler(new DefaultHandler());
-            return builder.parse(new ByteArrayInputStream(file)).getDocumentElement();
-        } catch (SAXException | IOException e) {
-            throw new InvalidInvoiceFileException("The file is not valid XML.");
-        } catch (ParserConfigurationException e) {
-            throw new IllegalStateException("The secure XML parser is not available", e);
-        }
     }
 
     private static List<InvoiceLine> lines(Element root) {
@@ -166,44 +143,12 @@ public class XRechnungUblParser {
         return current;
     }
 
-    private static Element child(Element parent, String namespace, String name) {
-        List<Element> found = children(parent, namespace, name);
-        return found.isEmpty() ? null : found.get(0);
-    }
-
-    /** Direct children only, so the ID of a line is never mistaken for the ID of the invoice. */
-    private static List<Element> children(Element parent, String namespace, String name) {
-        List<Element> result = new ArrayList<>();
-        if (parent == null) {
-            return result;
-        }
-        for (Node node = parent.getFirstChild(); node != null; node = node.getNextSibling()) {
-            if (node instanceof Element element && namespace.equals(element.getNamespaceURI())
-                    && name.equals(element.getLocalName())) {
-                result.add(element);
-            }
-        }
-        return result;
-    }
-
     private static String text(Element parent, String name) {
-        Element element = child(parent, CBC, name);
-        if (element == null) {
-            return null;
-        }
-        String value = element.getTextContent().strip();
-        return value.isEmpty() ? null : value;
+        return InvoiceXml.text(child(parent, CBC, name));
     }
 
     private static BigDecimal decimal(Element parent, String name) {
-        String value = text(parent, name);
-        if (value == null) {
-            return null;
-        }
-        if (!DECIMAL.matcher(value).matches()) {
-            throw new InvalidInvoiceFileException(name + " is not a valid number.");
-        }
-        return new BigDecimal(value);
+        return InvoiceXml.decimal(child(parent, CBC, name));
     }
 
     private static LocalDate date(Element parent, String name) {
@@ -213,9 +158,5 @@ public class XRechnungUblParser {
         } catch (DateTimeParseException e) {
             throw new InvalidInvoiceFileException(name + " is not a valid date (expected YYYY-MM-DD).");
         }
-    }
-
-    private static BigDecimal orZero(BigDecimal value) {
-        return value == null ? BigDecimal.ZERO : value;
     }
 }

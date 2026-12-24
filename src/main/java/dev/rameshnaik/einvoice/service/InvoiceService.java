@@ -3,7 +3,7 @@ package dev.rameshnaik.einvoice.service;
 import dev.rameshnaik.einvoice.domain.Finding;
 import dev.rameshnaik.einvoice.domain.Invoice;
 import dev.rameshnaik.einvoice.domain.InvoiceStatus;
-import dev.rameshnaik.einvoice.parser.XRechnungUblParser;
+import dev.rameshnaik.einvoice.parser.InvoiceReader;
 import dev.rameshnaik.einvoice.persistence.InvoiceRepository;
 import dev.rameshnaik.einvoice.persistence.StoredInvoice;
 import dev.rameshnaik.einvoice.validation.InvoiceValidator;
@@ -23,12 +23,12 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class InvoiceService {
 
-    private final XRechnungUblParser parser;
+    private final InvoiceReader reader;
     private final InvoiceValidator validator;
     private final InvoiceRepository repository;
 
-    public InvoiceService(XRechnungUblParser parser, InvoiceValidator validator, InvoiceRepository repository) {
-        this.parser = parser;
+    public InvoiceService(InvoiceReader reader, InvoiceValidator validator, InvoiceRepository repository) {
+        this.reader = reader;
         this.validator = validator;
         this.repository = repository;
     }
@@ -36,7 +36,7 @@ public class InvoiceService {
     /** One transaction: the invoice and its findings are saved together, or not at all. */
     @Transactional
     public StoredInvoice upload(byte[] file) {
-        Invoice invoice = parser.parse(file);
+        Invoice invoice = reader.read(file);
         List<Finding> findings = new ArrayList<>(validator.validate(invoice));
         if (repository.existsFromSameSeller(invoice)) {
             findings.add(Finding.error("DUP-01",
