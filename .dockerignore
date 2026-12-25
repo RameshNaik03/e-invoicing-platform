@@ -1,0 +1,9 @@
+# Only what the Dockerfile needs is sent to Docker. Everything else (.env files, .git, local builds,
+# node_modules, IDE folders, LEARN.md) stays out, so no secret can end up in the image by accident.
+*
+!pom.xml
+!src/main/
+!frontend/
+frontend/node_modules/
+frontend/dist/
+frontend/.claude/
