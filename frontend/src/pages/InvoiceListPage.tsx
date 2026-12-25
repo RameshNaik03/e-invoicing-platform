@@ -41,34 +41,36 @@ export function InvoiceListPage() {
       {shown.length === 0 ? (
         <p>No invoices{filter === 'ALL' ? ' yet' : ' with this status'}.</p>
       ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>Number</th>
-              <th>Seller</th>
-              <th className="number">Total</th>
-              <th>Status</th>
-              <th>Uploaded by</th>
-              <th>Uploaded</th>
-            </tr>
-          </thead>
-          <tbody>
-            {shown.map((invoice) => (
-              <tr key={invoice.id}>
-                <td>
-                  <a href={links.invoice(invoice.id)}>{invoice.number ?? '(no number)'}</a>
-                </td>
-                <td>{text(invoice.sellerName)}</td>
-                <td className="number">{money(invoice.grossTotal, invoice.currency)}</td>
-                <td>
-                  <StatusBadge status={invoice.status} />
-                </td>
-                <td>{text(invoice.uploadedBy)}</td>
-                <td>{dateTime(invoice.uploadedAt)}</td>
+        <div className="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Number</th>
+                <th>Seller</th>
+                <th className="number">Total</th>
+                <th>Status</th>
+                <th>Uploaded by</th>
+                <th>Uploaded</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {shown.map((invoice) => (
+                <tr key={invoice.id}>
+                  <td>
+                    <a href={links.invoice(invoice.id)}>{invoice.number ?? '(no number)'}</a>
+                  </td>
+                  <td>{text(invoice.sellerName)}</td>
+                  <td className="number">{money(invoice.grossTotal, invoice.currency)}</td>
+                  <td>
+                    <StatusBadge status={invoice.status} />
+                  </td>
+                  <td>{text(invoice.uploadedBy)}</td>
+                  <td>{dateTime(invoice.uploadedAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       <p className="hint">The newest 100 invoices.</p>
     </>

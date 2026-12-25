@@ -52,6 +52,8 @@ h3 {
 
 .top {
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   justify-content: space-between;
   align-items: center;
   padding: 12px 24px;
@@ -174,6 +176,11 @@ button.reject {
 .actions {
   display: flex;
   gap: 12px;
+}
+
+/* On narrow screens the table scrolls inside its box, not the whole page. */
+.table-scroll {
+  overflow-x: auto;
 }
 
 table {

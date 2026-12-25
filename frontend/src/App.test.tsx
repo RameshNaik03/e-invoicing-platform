@@ -71,4 +71,22 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: 'Invoices' })).toBeTruthy();
     expect(screen.getByText('No invoices yet.')).toBeTruthy();
   });
+
+  it('opens the invoices after login when the address is a page the user may not open', async () => {
+    fetchMock.mockImplementation(async (input) => {
+      const path = String(input);
+      if (path === '/api/login') return jsonResponse(200, { username: 'anna', roles: ['UPLOADER'] });
+      if (path === '/api/me') return jsonResponse(401, {});
+      return jsonResponse(200, []);
+    });
+    window.location.hash = '#/admin'; // Left over from an admin who logged out.
+    render(<App />);
+
+    await userEvent.type(await screen.findByLabelText('Username'), 'anna');
+    await userEvent.type(screen.getByLabelText('Password'), 'anna-long-password');
+    await userEvent.click(screen.getByRole('button', { name: 'Log in' }));
+
+    expect(await screen.findByRole('heading', { name: 'Invoices' })).toBeTruthy();
+    expect(window.location.hash).toBe('#/invoices');
+  });
 });
