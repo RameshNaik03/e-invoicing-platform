@@ -110,6 +110,15 @@ class SecurityAndApprovalIT {
     }
 
     @Test
+    void theHistoryNamesAMissingInvoiceNumberInWords() throws Exception {
+        String invoice = uploadedInvoice(UPLOADER, "missing-fields.xml");
+
+        String history = api.get(UPLOADER, invoice + "/history").body();
+
+        assertTrue(history.contains("Invoice (no number), status NEEDS_REVIEW"), history);
+    }
+
+    @Test
     void nobodyDecidesOnAnInvoiceTheyUploaded() throws Exception {
         String invoice = uploadedInvoice(UPLOADER_AND_APPROVER, "valid.xml");
 
