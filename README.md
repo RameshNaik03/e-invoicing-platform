@@ -1,9 +1,13 @@
 # E-invoicing platform
 
 A Java backend that reads German e-invoices (XRechnung in UBL or CII format, and ZUGFeRD / Factur-X PDFs),
-checks the calculations, finds duplicates and stores the result.
+checks the calculations, finds duplicates and stores the result. Logged-in users with the right role then approve
+or reject each invoice, and every step is written to an audit log. A React screen in `frontend/` does all of this
+in the browser. Optional AI help (switched off by default) explains problems in plain words and reads plain PDFs
+that have no invoice data inside; a person checks and confirms every value it reads.
 
-**Status:** phase 2 of 6. There is no login yet, so the app only accepts connections from your own computer.
+**Status:** all 6 phases done. One Docker image holds the screens and the API, and a Render Blueprint deploys it
+behind HTTPS with a PostgreSQL database, optionally as a public demo.
 
 ## Supported formats
 
@@ -12,6 +16,7 @@ checks the calculations, finds duplicates and stores the result.
 | XRechnung UBL | `Invoice` in `urn:oasis:names:specification:ubl:schema:xsd:Invoice-2` | `samples/valid.xml` |
 | XRechnung CII (UN/CEFACT Cross Industry Invoice) | `CrossIndustryInvoice` in `urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100` | `samples/valid-cii.xml` |
 | ZUGFeRD / Factur-X PDF | A PDF with the invoice XML (UBL or CII) as an attachment | `samples/valid-zugferd.pdf` |
+| Plain PDF, only with [AI help](#ai-help) | A printed page without invoice data inside | `samples/plain-invoice.pdf` |
 
 The app looks at the content to pick the format, never at the file name. A file that starts with `%PDF-` is a PDF.
 For XML, the root element and its namespace decide. All formats become the same `Invoice` object, so every rule
@@ -28,40 +33,268 @@ are rejected, in a PDF and as plain CII XML. BASIC, EN 16931 (COMFORT), EXTENDED
 
 You need Java 21, Maven and Docker Desktop. IntelliJ IDEA already includes Maven.
 
+The first start needs a first admin. Choose your own password (at least 12 characters); it is stored only as a
+BCrypt hash. Once any user exists, these variables are ignored and you can remove them.
+
 ```
 docker compose up -d
+$env:BOOTSTRAP_ADMIN_USERNAME = "admin"          # on macOS / Linux: export BOOTSTRAP_ADMIN_USERNAME=admin
+$env:BOOTSTRAP_ADMIN_PASSWORD = "choose-a-long-password"
 mvn spring-boot:run
 ```
 
-In a second terminal (on Windows PowerShell, write `curl.exe` instead of `curl`):
+### The screens
+
+You also need Node.js 22 or newer. In a second terminal:
 
 ```
-curl -F "file=@samples/valid.xml" http://127.0.0.1:8080/api/invoices
-curl -F "file=@samples/wrong-vat.xml" http://127.0.0.1:8080/api/invoices
-curl -F "file=@samples/valid-cii.xml" http://127.0.0.1:8080/api/invoices
-curl -F "file=@samples/valid-zugferd.pdf" http://127.0.0.1:8080/api/invoices
-curl http://127.0.0.1:8080/api/invoices
+cd frontend
+npm install        # only the first time
+npm run dev
+```
+
+Open http://127.0.0.1:5173 and log in. The Vite dev server passes every `/api` request on to Spring Boot on port
+8080, so the browser sees a single address. This is the way to work on the code; the Docker image below is the way
+it runs on a server.
+
+| Screen | Who sees it | What it does |
+|---|---|---|
+| Login | everyone | Username and password. A wrong one shows "Wrong username or password."; after 5 wrong ones the username waits 15 minutes. On a demo server it also lists the demo logins |
+| Invoices | any user | The newest 100 invoices with a colored status, filter by status |
+| Upload | UPLOADER | Choose an XML or PDF file; you land on the new invoice. With AI help on, a plain PDF gets a "Read with AI" button |
+| Invoice | any user | Amounts, problems found, history, and a link to the original file. Approvers also see Approve / Reject with a comment field and are told up front when a rule stops them (own upload, already decided, comment missing). With AI help on, an invoice with problems has an "Explain with AI" button |
+| Check what the AI read | the UPLOADER who had the PDF read | The PDF next to a form with the values the AI read. Correct them, then Confirm or Discard |
+| Admin | ADMIN | Users (create, disable) and the audit log |
+
+The menu shows only what your roles allow. That is only a convenience: the server checks the role on every request.
+
+| Command (in `frontend/`) | What it does |
+|---|---|
+| `npm test` | The frontend tests (Vitest, no browser or server needed) |
+| `npm run typecheck` | Checks the TypeScript types |
+| `npm run build` | Builds the files for production into `frontend/dist/` |
+
+### With curl
+
+The admin creates an uploader and an approver, then the uploader uploads and the approver
+decides. The lines are written for bash (macOS, Linux, Git Bash). In PowerShell, write `curl.exe` instead of `curl`.
+For the lines with JSON: PowerShell 7.3 or newer accepts single quotes, `-d '{"reason":"Wrong buyer"}'`. Windows
+PowerShell 5.1 drops the quotes inside the JSON, so there save the JSON in a file and send it with `-d "@user.json"`.
+
+```
+curl -u admin:choose-a-long-password -H "Content-Type: application/json" -d "{\"username\":\"anna\",\"password\":\"anna-long-password\",\"roles\":[\"UPLOADER\"]}" http://127.0.0.1:8080/api/users
+curl -u admin:choose-a-long-password -H "Content-Type: application/json" -d "{\"username\":\"ben\",\"password\":\"ben-long-password\",\"roles\":[\"APPROVER\"]}" http://127.0.0.1:8080/api/users
+
+curl -u anna:anna-long-password -F "file=@samples/valid.xml" http://127.0.0.1:8080/api/invoices
+curl -u anna:anna-long-password -F "file=@samples/wrong-vat.xml" http://127.0.0.1:8080/api/invoices
+curl -u anna:anna-long-password -F "file=@samples/valid-zugferd.pdf" http://127.0.0.1:8080/api/invoices
+curl -u anna:anna-long-password http://127.0.0.1:8080/api/invoices
+
+curl -u ben:ben-long-password -X POST http://127.0.0.1:8080/api/invoices/{id}/approve
+curl -u ben:ben-long-password -H "Content-Type: application/json" -d "{\"reason\":\"Wrong buyer\"}" http://127.0.0.1:8080/api/invoices/{id}/reject
+curl -u admin:choose-a-long-password http://127.0.0.1:8080/api/audit-events
 ```
 
 | Command | What it does |
 |---|---|
 | `mvn test` | Fast tests of the reader and the rules, no database needed |
-| `mvn verify` | All tests, including the real app with PostgreSQL. Start the database first |
+| `mvn verify` | All tests, including the real app with PostgreSQL. Start the database first. The tests create their own users in a separate schema |
 | `docker compose down` | Stops the database and keeps your data |
+
+### As a Docker image
+
+The `Dockerfile` builds the screens and the jar and puts both in one small image. Spring Boot then serves the screens
+and the API on one address. No Node.js or Maven is needed on the machine, only Docker:
+
+```
+docker compose --profile app up --build
+```
+
+Open **http://localhost:8080** (write `localhost`, not `127.0.0.1`: the image marks the session cookie `Secure`, and
+browsers accept that over plain HTTP only on `localhost`). This uses your normal local database, so set
+`BOOTSTRAP_ADMIN_USERNAME` / `BOOTSTRAP_ADMIN_PASSWORD` first if it has no users yet. Plain `docker compose up -d` still
+starts only the database.
+
+The image runs as a normal user (not root), listens on `PORT` (default 8080) and reports its state at
+`/api/health`. It contains no password or key: everything comes from these environment variables.
+
+| Variable | What it is |
+|---|---|
+| `DATABASE_URL` | `postgresql://user:password@host:port/name`, as cloud platforms give it. Or the three below |
+| `DB_URL`, `DB_USER`, `DB_PASSWORD` | `jdbc:postgresql://host:port/name` and the login. They win over `DATABASE_URL` |
+| `BOOTSTRAP_ADMIN_USERNAME`, `BOOTSTRAP_ADMIN_PASSWORD` | The first admin, only while there are no users |
+| `DEMO_MODE`, `DEMO_PASSWORD` | A public demo, see [Live demo](#live-demo) |
+| `AI_ENABLED`, `AI_MODEL`, `ANTHROPIC_API_KEY` | AI help, see [AI help](#ai-help). Off by default |
+| `PORT` | The port inside the container, default 8080 |
+
+## Deploy to Render
+
+`render.yaml` is a Render Blueprint: one web service built from the `Dockerfile`, and one PostgreSQL database that only
+the web service can reach. Render ends HTTPS at its proxy and gives the app an `https://<name>.onrender.com` address.
+
+1. Push the project to GitHub and let CI pass.
+2. In the Render dashboard, choose **New → Blueprint** and pick the repository. Render reads `render.yaml` and shows
+   what it will create and what it costs.
+3. Render asks for the values marked `sync: false`: `BOOTSTRAP_ADMIN_USERNAME`, `BOOTSTRAP_ADMIN_PASSWORD` (your own,
+   at least 12 characters) and `DEMO_PASSWORD` (anyone will see this one).
+4. When the deploy is green, open the address, log in as the admin and check `https://<name>.onrender.com/api/health`.
+5. Delete `BOOTSTRAP_ADMIN_PASSWORD` in the service's Environment settings: it is no longer needed.
+
+Later pushes deploy themselves once CI has passed for the commit (`autoDeployTrigger: checksPass`).
+
+**Plans and cost** (Render's prices, checked in December 2026; check them again before you start):
+
+| | Free | Smallest paid plan |
+|---|---|---|
+| Web service | Sleeps after 15 minutes without visitors; the next visit waits about a minute. 750 hours a month | `0.5c-512mb`, $7 a month, always on |
+| PostgreSQL | 1 GB, no backups, **deleted 30 days after creation** (after 14 days' grace) | `0.1c-256mb`, $6 a month, with backups |
+
+`render.yaml` starts with both on `free`, which is enough for a short demo. For anything you want to keep, change
+the database `plan` before the first deploy. Without demo mode, the app is a normal private installation: only the
+users the admin creates can log in.
 
 ## API
 
-| Request | Answer |
-|---|---|
-| `POST /api/invoices` with form field `file` | 201 saved, 400 unreadable file, 409 same file uploaded before |
-| `GET /api/invoices` | The newest 100 invoices |
-| `GET /api/invoices/{id}` | One invoice with its problems, or 404 |
+Every request needs a login: either HTTP Basic (scripts, curl) or the session cookie from `/api/login` (the browser).
+Without one the answer is 401 with `{"message":"Please log in."}`; with the wrong role it is 403. After 5 wrong
+passwords for one username within 15 minutes, every login with that username gets 429 with
+`{"message":"Too many failed logins. Try again in 15 minutes."}` and a `Retry-After` header, for 15 minutes.
+
+| Request | Who | Answer |
+|---|---|---|
+| `GET /api/health` | everyone | `{"status":"UP"}`, or 503 `{"status":"DOWN"}` when the database does not answer |
+| `GET /api/demo` | everyone | `{"demo":false}`, or on a demo server the demo usernames and their password |
+| `GET /api/csrf` | everyone | Sets the `XSRF-TOKEN` cookie. Call it before logging in |
+| `POST /api/login` with `{"username", "password"}` and header `X-XSRF-TOKEN` | everyone | 200 with your username and roles and a session cookie, 401 wrong login, 429 too many wrong logins |
+| `POST /api/logout` with header `X-XSRF-TOKEN` | logged-in browser | 204, the session ends |
+
+| Request | Who | Answer |
+|---|---|---|
+| `POST /api/invoices` with form field `file` | UPLOADER | 201 saved, 400 unreadable file, 409 same file uploaded before |
+| `GET /api/invoices` | any user | The newest 100 invoices |
+| `GET /api/invoices/{id}` | any user | One invoice with its problems, or 404 |
+| `POST /api/invoices/{id}/approve`, optional body `{"comment": "..."}` | APPROVER | 200, 400 comment missing, 403 own upload, 404, 409 already decided |
+| `POST /api/invoices/{id}/reject`, body `{"reason": "..."}` | APPROVER | same as approve |
+| `GET /api/invoices/{id}/file` | any user | The file exactly as uploaded: a PDF opens in the browser, XML is downloaded. 404 if there is no such invoice |
+| `GET /api/invoices/{id}/history` | any user | The audit events of one invoice |
+| `GET /api/me` | any user | Your username and roles |
+| `GET /api/users`, `POST /api/users` with `{"username", "password", "roles"}` | ADMIN | List or create users |
+| `POST /api/users/{username}/disable` | ADMIN | The user can no longer log in, and an open browser session of theirs ends at its next request |
+| `GET /api/audit-events` | ADMIN | The newest 100 audit events |
+
+AI help (see [AI help](#ai-help)). Only the two requests that ask the AI something new (a new explanation, reading
+a new PDF) need it switched on; otherwise they answer 503 "AI help is switched off on this server." Stored
+explanations and open drafts can still be read, confirmed and discarded.
+
+| Request | Who | Answer |
+|---|---|---|
+| `GET /api/settings` | any user | `{"aiEnabled": true or false}` |
+| `GET /api/invoices/{id}/explanation` | any user | The stored explanation, or 404 if nobody asked for one |
+| `POST /api/invoices/{id}/explanation` | any user | Asks the AI once and stores the answer; later calls return the stored one. 400 if the invoice has no problems |
+| `POST /api/drafts` with form field `file` | UPLOADER | 201 a draft with the values the AI read (200 if you already have an open draft of this file). 400 not a PDF, or a PDF with invoice data inside; 409 file already uploaded |
+| `GET /api/drafts/{id}`, `GET /api/drafts/{id}/file` | UPLOADER | The draft, or its PDF |
+| `POST /api/drafts/{id}/confirm` with the checked values | the UPLOADER who created it | 201 the new invoice, after the normal rules. 400 a value is not readable, 403 someone else's draft, 409 already closed |
+| `POST /api/drafts/{id}/discard` | the UPLOADER who created it | 200, the draft is closed and nothing is saved |
+
+An upload of a plain PDF answers 400 with `"code": "PDF_WITHOUT_INVOICE_DATA"`, so the screen knows to offer AI help.
 
 An invoice with mistakes is still saved, with status `NEEDS_REVIEW`, because an accountant must see it.
+
+## Roles and the approval flow
+
+| Role | May do |
+|---|---|
+| `UPLOADER` | Upload invoices, view invoices |
+| `APPROVER` | View invoices, approve or reject them |
+| `ADMIN` | Create and disable users, read the whole audit log |
+
+A user can have several roles. There is no self-registration: an admin creates every account.
+
+```
+upload -> READY_FOR_APPROVAL --approve (comment optional)----> APPROVED
+       \                    \--reject (reason required)-----> REJECTED
+        -> NEEDS_REVIEW ------approve (comment required)----> APPROVED
+                            \--reject (reason required)-----> REJECTED
+```
+
+- **Four-eyes rule.** Nobody approves or rejects an invoice they uploaded themselves, even with both roles.
+  The database checks this too.
+- **A decision is final.** APPROVED and REJECTED cannot change again (409).
+- **No lost decisions.** If two approvers click at the same moment, exactly one wins; the other gets 409. The update
+  only succeeds if the status is still the one the rules were checked against.
+- The rules are plain Java in `ApprovalPolicy`, tested without Spring or a database.
+
+## Audit log
+
+Every upload, approval, rejection, new user, disabled user and failed or blocked login is written to `audit_event`, with who,
+when and which invoice. Each event is saved in the same transaction as the change, so there is never a change without
+its record. The table is **append-only**: a database trigger refuses `UPDATE`, `DELETE` and `TRUNCATE`, so even a bug
+in the app cannot change history.
+
+AI help adds three events: `INVOICE_EXPLAINED_BY_AI`, `PDF_READ_BY_AI` and `DRAFT_DISCARDED`. When a draft is
+confirmed, the upload event says which model read it, who confirmed it and which fields the person changed.
+
+## AI help
+
+Two optional helpers use Anthropic's Claude API (model `claude-opus-5-6`). They are **switched off by default**.
+
+1. **Explain with AI.** For an invoice with problems, the AI writes what is wrong, the likely cause and what to do.
+   It gets only the values and findings from the database, never the file. The answer is stored once per invoice,
+   marked "Written by AI – can be wrong", and changes no status: the fixed rules still decide.
+2. **Read a plain PDF.** A PDF without invoice data inside is normally refused. With AI help on, the uploader can have
+   the AI read the values. They land in a draft, not an invoice. The uploader checks every value with the PDF shown
+   next to the form, corrects what is wrong and confirms. Only then does the invoice go through the same rules as any
+   upload, saved with source `AI_CONFIRMED`. The four-eyes rule still applies: another person approves it, and the
+   invoice screen tells them the values were read by AI and links to the PDF, so they can compare too.
+
+The AI is told to copy values exactly as printed and never calculate or correct them, so a wrong total stays wrong
+and the rules can catch it. Text inside the PDF is treated as data, not as instructions.
+
+**Switch it on:**
+
+```
+ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+$env:AI_ENABLED = "true"                          # on macOS / Linux: export AI_ENABLED=true
+mvn spring-boot:run
+```
+
+`AI_MODEL` changes the model. Claude Opus 5.6 needs an organization with 30-day data retention (not zero data
+retention); for that case, use `AI_MODEL=claude-opus-5-5`. If Claude declines a request, the server-side fallback
+lets another model answer, and the stored model name says which one did.
+
+**Privacy.** With AI help on, invoice values (explanations) or the whole PDF (reading) are sent to Anthropic, but
+only when a person clicks the button. The screens say so next to each button. Check this fits your data protection
+rules before you switch it on for real invoices.
+
+**Cost.** Billed to your Anthropic Console organization: roughly 2 to 3 cents per explanation and 5 to 10 cents
+per one-page PDF read (estimates, not measured). Each explanation is asked for only once per invoice.
+
+**Without an account.** The tests use a fake AI and never call the API. To click through the AI screens for free,
+run `RunWithFakeAi` from the test code (in IntelliJ: right-click, Run) next to `npm run dev`. It uses the test
+schema `integration_test`.
+
+## Live demo
+
+With `DEMO_MODE=true` (as in `render.yaml`) the app becomes a public demo:
+
+- A yellow banner on every page: "Demo: do not upload real invoices."
+- On every start it makes sure `demo-uploader` (UPLOADER) and `demo-approver` (APPROVER) exist, are enabled and have
+  `DEMO_PASSWORD`, so changing that variable and redeploying is enough. The login page lists them with a "Use"
+  button. Upload as one, approve as the other.
+- There is no demo admin, because an admin could create and disable users. Your own admin from
+  `BOOTSTRAP_ADMIN_*` keeps its private password.
+- The demo users are not throttled: their password is public anyway, so throttling would only let anyone lock them.
+- AI help cannot be on: the app refuses to start with `DEMO_MODE=true` and `AI_ENABLED=true`, because visitors
+  could run up the bill.
+
+**Starting the demo again with empty data.** The audit log refuses deletes on purpose, so the demo is not reset by a
+script. Delete the database in the Render dashboard and create a new one with the same name (or let the free
+database expire), then redeploy: the app creates the tables, the admin and the demo users again.
 
 ## How one upload travels through the code
 
 ```
+SecurityConfig       checks the login and the role first
 InvoiceController -> InvoiceService -> InvoiceReader        a PDF first gives up its invoice XML
                                                             (PdfInvoiceExtractor), then the XML is read
                                                             once and the parser is picked:
@@ -69,6 +302,7 @@ InvoiceController -> InvoiceService -> InvoiceReader        a PDF first gives up
                                                             file becomes an Invoice object
                                     -> InvoiceValidator     rules produce a list of findings
                                     -> InvoiceRepository    invoice and findings go to PostgreSQL
+                                    -> AuditLog             INVOICE_UPLOADED, in the same transaction
 ```
 
 To add a format, write a class that implements `InvoiceParser` and add it in `InvoiceReader.withDefaultParsers()`.
@@ -76,11 +310,13 @@ To add a format, write a class that implements `InvoiceParser` and add it in `In
 | Package | Job |
 |---|---|
 | `api` | HTTP requests and answers |
+| `security` | Login, roles, failed-login auditing and throttling |
+| `ai` | The only code that talks to Claude (`ClaudeAssistant`), behind the `AiAssistant` interface |
 | `service` | The order of the steps |
 | `parser` | Reads the XML file, or the XML inside a PDF |
 | `validation` | One class per group of checks |
 | `persistence` | All SQL |
-| `domain` | Plain data: `Invoice`, `Finding`, `InvoiceStatus` |
+| `domain` | Plain data and rules: `Invoice`, `Finding`, `InvoiceStatus`, `Role`, `ApprovalPolicy` |
 
 ## Design decisions
 
@@ -94,6 +330,60 @@ To add a format, write a class that implements `InvoiceParser` and add it in `In
   memory. The attachment list is walked with a depth limit and a loop check. Encrypted PDFs are refused.
   If PDFBox fails on a damaged file, the user gets a clear 400 answer, not a server error.
 - **The database enforces unique files.** Two uploads at the same moment cannot both be saved.
+- **Passwords are stored as BCrypt hashes**, never in plain text, and the API never returns them. Passwords must be
+  12 to 72 bytes long (BCrypt ignores everything after 72 bytes, so longer ones are refused, not cut silently).
+- **Two ways to log in, one set of rules.** Scripts use HTTP Basic: the password is checked on every request and no
+  session is created. The browser logs in once at `/api/login` and gets a session cookie that JavaScript cannot
+  read (`HttpOnly`), that other sites cannot send along (`SameSite=Strict`) and that ends after 30 minutes without
+  use. Both use the same user check, so failed browser logins are audited too.
+- **CSRF protection for the browser.** Because a cookie is sent automatically, every changing browser request must
+  also carry the token from the `XSRF-TOKEN` cookie in the `X-XSRF-TOKEN` header. Another website cannot read that
+  cookie, so it cannot forge the request. Requests with an `Authorization` header (Basic) skip this check, because
+  a browser never adds that header by itself.
+- **No browser login box.** A 401 answer has no `WWW-Authenticate` header, so the browser shows our login page,
+  not its own pop-up.
+- **The screen explains, the server decides.** The frontend repeats the approval rules only to explain them
+  before you click (`frontend/src/rules.ts`). The server checks every rule again.
+- **No router library.** The page lives in the URL hash (`#/invoices/{id}`), read by a few lines in
+  `frontend/src/router.ts`. Reload, links and the back button work.
+- **Text is never inserted as HTML**, so a seller name like `<script>` in an invoice is shown, not run.
+- **Users are disabled, never deleted**, so every name in the audit log and on an invoice stays a real account.
+- **The AI suggests, a person decides.** Nothing the AI reads becomes an invoice without a person's Confirm, and an
+  explanation never changes a status. The AI answers in a fixed JSON shape (structured outputs), so the server never
+  has to guess what it meant. All values are text, so the server, not the AI, decides whether `1.190,00` is a number
+  and tells the person in plain words if it is not.
+- **Only the person who had the PDF read can confirm it**, so the audit log always names who checked the values.
+- **One image, one address.** The screens are built into the jar and served by Spring Boot, so there is no CORS and
+  the cookies work exactly as in development. The image is built in three steps (Node, Maven, Java runtime), and
+  only the last one ships, without build tools or source code. `.dockerignore` lets in only `pom.xml`, `src/main`
+  and `frontend`, so a local `.env` file can never end up in the image.
+- **HTTPS ends at the cloud proxy.** The `prod` profile believes the proxy's `X-Forwarded-Proto` header, so the app
+  knows the visitor used HTTPS: the CSRF cookie becomes `Secure` and HSTS is sent. The session cookie is always
+  `Secure` under `prod`. This is safe only because nothing but the proxy can reach the container.
+- **A strict Content-Security-Policy.** The browser runs only scripts and styles from this server, and only this
+  server may show the app in a frame. Even if HTML got into a page, it could not load or run code.
+- **Login throttling per username, not per address.** Behind a proxy the visitor's address comes from a header that
+  is easy to fake, so the count is per username. A blocked username is refused before the password is checked, so
+  guessing gains nothing. Unknown usernames are counted the same way, so the answer never reveals which accounts
+  exist. The price: anyone who knows a username can block it for 15 minutes. At most 10,000 usernames are
+  remembered, and one with recent failures is never dropped early, so trying thousands of made-up names cannot
+  wipe a count. If the list is ever full of recent failures (only during an attack), usernames not on it are
+  refused until entries expire.
+- **The audit log cannot be flooded.** It can never be cleaned, so a blocked username adds one entry per block, not
+  one per attempt, and a typed username is stored with at most 100 characters.
+- **A disabled user is out at once.** Every browser request checks that the account is still enabled, so disabling
+  someone ends their open session immediately, not after its 30 minutes.
+
+## Limits of AI help
+
+- The AI can misread a value. That is why the person checks every value against the PDF; the rules then catch
+  totals that do not add up, but not, for example, a wrong but plausible VAT ID.
+- A draft keeps line number, item, quantity, unit price and amount per line. Discounts and charges per line, item
+  codes and addresses are not read. Totals for discounts, charges and prepaid amounts must be entered by hand.
+- Only tested with the fake AI and the generated sample `samples/plain-invoice.pdf` (written by
+  `WritePlainSamplePdf` in the test code). Scanned and real-world PDFs have not been tried against the real API yet.
+- Only PDFs up to 5 MB, like every upload. Drafts that are never confirmed or discarded stay in the database.
+- There is no limit per user on how often AI help is used.
 
 ## Limits
 
@@ -109,13 +399,32 @@ To add a format, write a class that implements `InvoiceParser` and add it in `In
   Password-protected and encrypted PDFs are refused. The XMP metadata of the PDF is not read.
 - CII dates must use format 102 (`YYYYMMDD`). If a CII invoice has several payment terms blocks, the first due date
   and the first description are used.
+- **HTTPS only through a proxy.** The app itself speaks plain HTTP. HTTP Basic sends the password with every
+  request, so without the `prod` profile the app listens only on 127.0.0.1, and the `prod` profile must only run
+  behind an HTTPS proxy such as Render's.
+- The screens are in English only and show at most the newest 100 invoices and audit events (no paging).
+- **The login throttle lives in memory.** It resets when the app restarts and is not shared if several instances
+  run. It counts per username, so it does not stop someone from trying one password against many usernames, and
+  anyone can block a known username for 15 minutes. There is no limit on requests in general: BCrypt makes every
+  login deliberately slow (about 0.1 s), so many login requests at once can load the CPU of a small plan, and each
+  wrong password still adds one audit entry.
+- **Deployment was tested locally, not on Render.** The image, the `prod` profile and `DATABASE_URL` were tested with
+  Docker on this computer (with a stand-in for the proxy's `X-Forwarded-Proto` header). Render's own proxy and
+  Blueprint have not been tried yet.
+- The free Render database is deleted after 30 days, and the free web service sleeps, so the first visit after a
+  quiet time waits about a minute.
+- Users cannot change their own password yet, and a disabled user cannot be enabled again through the API.
+- Invoices uploaded before phase 3 have no uploader, so the four-eyes rule cannot apply to them.
 - The samples are simplified and use invented companies.
 
 ## Roadmap
 
 1. **Read, check, save** (done)
 2. **The CII format and ZUGFeRD / Factur-X PDFs** (done)
-3. Login, roles, approval flow and audit log
-4. React and TypeScript screens
-5. AI explanations and data extraction from plain PDFs, confirmed by a person
-6. Docker image, cloud deployment and a live demo
+3. **Login, roles, approval flow and audit log** (done)
+4. **React and TypeScript screens** (done)
+5. **AI explanations and data extraction from plain PDFs, confirmed by a person** (done)
+6. **Docker image, cloud deployment and a live demo** (done)
+
+Ideas for later: paging, changing your own password, enabling a disabled user, a shared login throttle (for
+several instances), and checks against the official XRechnung Schematron rules.
