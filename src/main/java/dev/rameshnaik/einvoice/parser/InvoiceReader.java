@@ -4,7 +4,10 @@ import dev.rameshnaik.einvoice.domain.Invoice;
 import java.util.List;
 import org.w3c.dom.Element;
 
-/** The single entry point for uploaded files: reads the XML once, then lets the matching parser map it. */
+/**
+ * The single entry point for uploaded files. A PDF (recognised by its content) first gives up its
+ * embedded invoice XML. The XML is read once, then the matching parser maps it.
+ */
 public class InvoiceReader {
 
     private final List<InvoiceParser> parsers;
@@ -18,7 +21,8 @@ public class InvoiceReader {
     }
 
     public Invoice read(byte[] file) {
-        Element root = InvoiceXml.read(file);
+        byte[] xml = PdfInvoiceExtractor.isPdf(file) ? PdfInvoiceExtractor.extract(file) : file;
+        Element root = InvoiceXml.read(xml);
         for (InvoiceParser parser : parsers) {
             if (parser.supports(root)) {
                 return parser.parse(root);

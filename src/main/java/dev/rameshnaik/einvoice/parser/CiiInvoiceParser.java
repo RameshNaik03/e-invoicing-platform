@@ -14,6 +14,8 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Pattern;
 import org.w3c.dom.Element;
 
@@ -24,6 +26,13 @@ public class CiiInvoiceParser implements InvoiceParser {
     private static final String RAM = "urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100";
     private static final String UDT = "urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100";
     private static final Pattern DATE_102 = Pattern.compile("\\d{8}");
+
+    /** ZUGFeRD / Factur-X profiles that carry only a summary, not every field a full invoice needs. */
+    private static final Map<String, String> PARTIAL_PROFILES = Map.of(
+            "urn:factur-x.eu:1p0:minimum", "MINIMUM",
+            "urn:factur-x.eu:1p0:basicwl", "BASIC WL",
+            "urn:zugferd.de:2p0:minimum", "MINIMUM",
+            "urn:zugferd.de:2p0:basicwl", "BASIC WL");
 
     @Override
     public boolean supports(Element root) {
@@ -36,6 +45,8 @@ public class CiiInvoiceParser implements InvoiceParser {
             throw new InvalidInvoiceFileException(
                     "This is not a CII invoice. Only XRechnung files in CII format are read here.");
         }
+        rejectPartialProfiles(child(child(root, RSM, "ExchangedDocumentContext"), RAM,
+                "GuidelineSpecifiedDocumentContextParameter"));
         Element document = child(root, RSM, "ExchangedDocument");
         Element transaction = child(root, RSM, "SupplyChainTradeTransaction");
         Element agreement = child(transaction, RAM, "ApplicableHeaderTradeAgreement");
@@ -81,6 +92,15 @@ public class CiiInvoiceParser implements InvoiceParser {
                         decimal(sums, "DuePayableAmount")));
     }
 
+    private static void rejectPartialProfiles(Element guideline) {
+        String id = text(guideline, "ID");
+        String profile = id == null ? null : PARTIAL_PROFILES.get(id.toLowerCase(Locale.ROOT));
+        if (profile != null) {
+            throw new InvalidInvoiceFileException("The ZUGFeRD / Factur-X profile " + profile
+                    + " is not a full invoice and cannot be processed.");
+        }
+    }
+
     private static List<InvoiceLine> lines(Element transaction) {
         List<InvoiceLine> result = new ArrayList<>();
         for (Element line : children(transaction, RAM, "IncludedSupplyChainTradeLineItem")) {
@@ -91,7 +111,7 @@ public class CiiInvoiceParser implements InvoiceParser {
             for (Element entry : children(lineSettlement, RAM, "SpecifiedTradeAllowanceCharge")) {
                 BigDecimal amount = orZero(decimal(entry, "ActualAmount"));
                 String isCharge = InvoiceXml.text(child(child(entry, RAM, "ChargeIndicator"), UDT, "Indicator"));
-                if ("true".equals(isCharge)) {
+                if ("true".equals(isCharge) || "1".equals(isCharge)) {
                     charges = charges.add(amount);
                 } else {
                     allowances = allowances.add(amount);

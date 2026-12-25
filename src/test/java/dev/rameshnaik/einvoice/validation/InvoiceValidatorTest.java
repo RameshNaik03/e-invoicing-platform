@@ -6,6 +6,7 @@ import dev.rameshnaik.einvoice.Samples;
 import dev.rameshnaik.einvoice.domain.Finding;
 import dev.rameshnaik.einvoice.domain.InvoiceStatus;
 import dev.rameshnaik.einvoice.parser.CiiInvoiceParser;
+import dev.rameshnaik.einvoice.parser.InvoiceReader;
 import dev.rameshnaik.einvoice.parser.XRechnungUblParser;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -85,6 +86,11 @@ class InvoiceValidatorTest {
     @Test
     void validCiiInvoiceHasNoFindings() {
         assertEquals(List.of(), validator.validate(new CiiInvoiceParser().parse(Samples.bytes("valid-cii.xml"))));
+    }
+
+    @Test
+    void validZugferdPdfHasNoFindings() {
+        assertEquals(List.of(), validator.validate(InvoiceReader.withDefaultParsers().read(Samples.bytes("valid-zugferd.pdf"))));
     }
 
     private List<Finding> check(byte[] file) {

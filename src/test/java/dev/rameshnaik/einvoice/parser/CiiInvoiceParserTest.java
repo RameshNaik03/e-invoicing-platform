@@ -117,6 +117,36 @@ class CiiInvoiceParserTest {
     }
 
     @Test
+    void rejectsTheMinimumAndBasicWlProfiles() {
+        String xrechnung = "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0";
+        String[][] profiles = {{"urn:factur-x.eu:1p0:minimum", "MINIMUM"}, {"urn:factur-x.eu:1p0:basicwl", "BASIC WL"},
+                {"urn:zugferd.de:2p0:minimum", "MINIMUM"}, {"urn:zugferd.de:2p0:basicwl", "BASIC WL"}};
+        for (String[] profile : profiles) {
+            InvalidInvoiceFileException e = assertThrows(InvalidInvoiceFileException.class,
+                    () -> parser.parse(cii(xrechnung, profile[0])));
+            assertEquals("The ZUGFeRD / Factur-X profile " + profile[1]
+                    + " is not a full invoice and cannot be processed.", e.getMessage());
+        }
+    }
+
+    @Test
+    void acceptsTheFullBasicAndEn16931Profiles() {
+        String xrechnung = "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0";
+        parser.parse(cii(xrechnung, "urn:cen.eu:en16931:2017#compliant#urn:factur-x.eu:1p0:basic"));
+        parser.parse(cii(xrechnung, "urn:cen.eu:en16931:2017"));
+    }
+
+    @Test
+    void countsChargeIndicatorOneAsACharge() {
+        byte[] file = cii("<ram:SpecifiedTradeSettlementLineMonetarySummation>",
+                allowanceCharge("1", "20.00") + allowanceCharge("0", "5.00")
+                        + "<ram:SpecifiedTradeSettlementLineMonetarySummation>");
+        InvoiceLine line = parser.parse(file).lines().get(0);
+        assertEquals(new BigDecimal("20.00"), line.charges());
+        assertEquals(new BigDecimal("5.00"), line.allowances());
+    }
+
+    @Test
     void rejectsUblFilesWhenCalledDirectly() {
         assertThrows(InvalidInvoiceFileException.class, () -> parser.parse(Samples.bytes("valid.xml")));
     }
@@ -133,6 +163,10 @@ class CiiInvoiceParserTest {
     }
 
     private static String allowanceCharge(boolean isCharge, String amount) {
+        return allowanceCharge(String.valueOf(isCharge), amount);
+    }
+
+    private static String allowanceCharge(String isCharge, String amount) {
         return "<ram:SpecifiedTradeAllowanceCharge><ram:ChargeIndicator><udt:Indicator>" + isCharge
                 + "</udt:Indicator></ram:ChargeIndicator><ram:ActualAmount>" + amount
                 + "</ram:ActualAmount></ram:SpecifiedTradeAllowanceCharge>";

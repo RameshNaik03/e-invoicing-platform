@@ -1,5 +1,6 @@
 package dev.rameshnaik.einvoice.api;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -59,6 +60,16 @@ class InvoiceApiIT {
         assertEquals(201, created.statusCode());
         assertTrue(created.body().contains("READY_FOR_APPROVAL"));
         assertTrue(created.body().contains("RE-2026-001"));
+    }
+
+    @Test
+    void savesAZugferdPdfAndKeepsTheOriginalPdf() throws Exception {
+        HttpResponse<String> created = upload("valid-zugferd.pdf");
+        assertEquals(201, created.statusCode());
+        assertTrue(created.body().contains("READY_FOR_APPROVAL"));
+        assertTrue(created.body().contains("RE-2026-001"));
+        byte[] stored = jdbc.queryForObject("SELECT original_file FROM invoice", byte[].class);
+        assertArrayEquals(Samples.bytes("valid-zugferd.pdf"), stored);
     }
 
     @Test
