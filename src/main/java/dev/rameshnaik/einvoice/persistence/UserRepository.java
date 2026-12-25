@@ -1,0 +1,72 @@
+package dev.rameshnaik.einvoice.persistence;
+
+import dev.rameshnaik.einvoice.domain.Role;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Repository;
+
+/** Users and their roles. Users are never deleted, only disabled, so the audit log always names a real account. */
+@Repository
+public class UserRepository {
+
+    /** A user as stored. The password hash never leaves the server: the API uses UserSummary. */
+    public record StoredUser(String username, String passwordHash, boolean enabled, Set<Role> roles,
+                             Instant createdAt) {
+    }
+
+    private final JdbcTemplate jdbc;
+
+    public UserRepository(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    public boolean isEmpty() {
+        Integer count = jdbc.queryForObject("SELECT count(*) FROM app_user", Integer.class);
+        return count == null || count == 0;
+    }
+
+    /** Throws DuplicateKeyException if the username is taken. */
+    public void create(String username, String passwordHash, Set<Role> roles, Instant createdAt) {
+        jdbc.update("INSERT INTO app_user (username, password_hash, enabled, created_at) VALUES (?, ?, TRUE, ?)",
+                username, passwordHash, OffsetDateTime.ofInstant(createdAt, ZoneOffset.UTC));
+        for (Role role : roles) {
+            jdbc.update("INSERT INTO app_user_role (username, role) VALUES (?, ?)", username, role.name());
+        }
+    }
+
+    /** Sets a new password hash and enables the user again. Only used for the demo users. */
+    public boolean resetPasswordAndEnable(String username, String passwordHash) {
+        return jdbc.update("UPDATE app_user SET password_hash = ?, enabled = TRUE WHERE username = ?",
+                passwordHash, username) == 1;
+    }
+
+    public boolean disable(String username) {
+        return jdbc.update("UPDATE app_user SET enabled = FALSE WHERE username = ?", username) == 1;
+    }
+
+    public Optional<StoredUser> find(String username) {
+        return jdbc.query("SELECT username, password_hash, enabled, created_at FROM app_user WHERE username = ?",
+                (rs, row) -> new StoredUser(rs.getString("username"), rs.getString("password_hash"),
+                        rs.getBoolean("enabled"), roles(username),
+                        rs.getObject("created_at", OffsetDateTime.class).toInstant()), username)
+                .stream().findFirst();
+    }
+
+    public List<StoredUser> findAll() {
+        List<String> names = jdbc.queryForList("SELECT username FROM app_user ORDER BY username", String.class);
+        return names.stream().map(name -> find(name).orElseThrow()).toList();
+    }
+
+    private Set<Role> roles(String username) {
+        Set<Role> roles = EnumSet.noneOf(Role.class);
+        jdbc.queryForList("SELECT role FROM app_user_role WHERE username = ?", String.class, username)
+                .forEach(role -> roles.add(Role.valueOf(role)));
+        return roles;
+    }
+}

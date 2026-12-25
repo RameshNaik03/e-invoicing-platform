@@ -1,6 +1,9 @@
 package dev.rameshnaik.einvoice.api;
 
+import dev.rameshnaik.einvoice.ai.AiUnavailableException;
+import dev.rameshnaik.einvoice.domain.ActionRefusedException;
 import dev.rameshnaik.einvoice.parser.InvalidInvoiceFileException;
+import dev.rameshnaik.einvoice.parser.PdfWithoutInvoiceDataException;
 import dev.rameshnaik.einvoice.service.FileAlreadyUploadedException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -14,9 +17,37 @@ public class ApiErrorHandler {
     public record ApiError(String message) {
     }
 
+    /** An error the screens act on, so they get a fixed code instead of having to read the message. */
+    public record CodedApiError(String message, String code) {
+    }
+
     @ExceptionHandler(InvalidInvoiceFileException.class)
     public ResponseEntity<ApiError> invalidFile(InvalidInvoiceFileException e) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(new ApiError(e.getMessage()));
+    }
+
+    /** A plain PDF. The upload screen then offers to read it with AI. */
+    @ExceptionHandler(PdfWithoutInvoiceDataException.class)
+    public ResponseEntity<CodedApiError> plainPdf(PdfWithoutInvoiceDataException e) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(new CodedApiError(e.getMessage(), "PDF_WITHOUT_INVOICE_DATA"));
+    }
+
+    /** 503: the request was fine, but the AI could not help right now. */
+    @ExceptionHandler(AiUnavailableException.class)
+    public ResponseEntity<ApiError> aiUnavailable(AiUnavailableException e) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(new ApiError(e.getMessage()));
+    }
+
+    @ExceptionHandler(ActionRefusedException.class)
+    public ResponseEntity<ApiError> refused(ActionRefusedException e) {
+        HttpStatus status = switch (e.reason()) {
+            case INVALID_INPUT -> HttpStatus.BAD_REQUEST;
+            case FORBIDDEN -> HttpStatus.FORBIDDEN;
+            case NOT_FOUND -> HttpStatus.NOT_FOUND;
+            case CONFLICT -> HttpStatus.CONFLICT;
+        };
+        return ResponseEntity.status(status).body(new ApiError(e.getMessage()));
     }
 
     @ExceptionHandler(FileAlreadyUploadedException.class)

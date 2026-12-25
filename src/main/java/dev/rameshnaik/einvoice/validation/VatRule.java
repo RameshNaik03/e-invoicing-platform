@@ -19,6 +19,11 @@ class VatRule implements InvoiceRule {
                 findings.add(Finding.error("VAT-01", "A VAT breakdown entry has no taxable amount or VAT amount."));
                 return findings;
             }
+            if (vat.rate() == null) {
+                // Possible in a confirmed AI draft or an XML file without a rate: a finding, never a crash.
+                findings.add(Finding.error("VAT-02", "A VAT breakdown entry has no rate."));
+                return findings;
+            }
             BigDecimal expected = Amounts.round(vat.taxableAmount().multiply(vat.rate()).movePointLeft(2));
             if (!Amounts.withinOneCent(expected, vat.taxAmount())) {
                 findings.add(Finding.error("BR-CO-17", "VAT at " + vat.rate().stripTrailingZeros().toPlainString()

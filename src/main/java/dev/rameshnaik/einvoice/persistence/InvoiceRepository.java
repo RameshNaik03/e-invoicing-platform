@@ -2,6 +2,7 @@ package dev.rameshnaik.einvoice.persistence;
 
 import dev.rameshnaik.einvoice.domain.Finding;
 import dev.rameshnaik.einvoice.domain.Invoice;
+import dev.rameshnaik.einvoice.domain.InvoiceSource;
 import dev.rameshnaik.einvoice.domain.InvoiceStatus;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -20,7 +21,8 @@ import org.springframework.stereotype.Repository;
 public class InvoiceRepository {
 
     private static final String COLUMNS = "id, invoice_number, seller_name, buyer_name, issue_date, due_date, "
-            + "currency, net_total, vat_total, gross_total, status, uploaded_at";
+            + "currency, net_total, vat_total, gross_total, status, uploaded_at, uploaded_by, decided_by, decided_at, "
+            + "decision_comment, source";
 
     private final JdbcTemplate jdbc;
 
@@ -40,20 +42,34 @@ public class InvoiceRepository {
     }
 
     public void save(UUID id, Invoice invoice, InvoiceStatus status, List<Finding> findings,
-                     String sha256, byte[] originalFile, Instant uploadedAt) {
+                     String sha256, byte[] originalFile, Instant uploadedAt, String uploadedBy, InvoiceSource source) {
         jdbc.update("""
                 INSERT INTO invoice (id, invoice_number, seller_name, seller_tax_id, buyer_name, issue_date,
                     due_date, currency, net_total, vat_total, gross_total, status, file_sha256, original_file,
-                    uploaded_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    uploaded_at, uploaded_by, source)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, id, invoice.number(), invoice.sellerName(), invoice.sellerTaxId(), invoice.buyerName(),
                 invoice.issueDate(), invoice.dueDate(), invoice.currency(), invoice.totals().net(),
                 invoice.totals().vat(), invoice.totals().gross(), status.name(), sha256, originalFile,
-                OffsetDateTime.ofInstant(uploadedAt, ZoneOffset.UTC));
+                OffsetDateTime.ofInstant(uploadedAt, ZoneOffset.UTC), uploadedBy, source.name());
         for (Finding finding : findings) {
             jdbc.update("INSERT INTO finding (invoice_id, code, severity, message) VALUES (?, ?, ?, ?)",
                     id, finding.code(), finding.severity().name(), finding.message());
         }
+    }
+
+    /**
+     * Saves a decision only if the status is still the one the decision was based on. When two approvers
+     * click at the same moment, exactly one update succeeds; the other returns false.
+     */
+    public boolean decide(UUID id, InvoiceStatus expected, InvoiceStatus decided, String decidedBy,
+                          Instant decidedAt, String comment) {
+        int updated = jdbc.update("""
+                UPDATE invoice SET status = ?, decided_by = ?, decided_at = ?, decision_comment = ?
+                WHERE id = ? AND status = ?
+                """, decided.name(), decidedBy, OffsetDateTime.ofInstant(decidedAt, ZoneOffset.UTC), comment,
+                id, expected.name());
+        return updated == 1;
     }
 
     public Optional<StoredInvoice> findById(UUID id) {
@@ -77,6 +93,25 @@ public class InvoiceRepository {
                 rs.getObject("issue_date", LocalDate.class), rs.getObject("due_date", LocalDate.class),
                 rs.getString("currency"), rs.getBigDecimal("net_total"), rs.getBigDecimal("vat_total"),
                 rs.getBigDecimal("gross_total"), InvoiceStatus.valueOf(rs.getString("status")),
-                rs.getObject("uploaded_at", OffsetDateTime.class).toInstant(), findings);
+                rs.getObject("uploaded_at", OffsetDateTime.class).toInstant(), findings,
+                rs.getString("uploaded_by"), rs.getString("decided_by"), instant(rs, "decided_at"),
+                rs.getString("decision_comment"), InvoiceSource.valueOf(rs.getString("source")));
+    }
+
+    /** True if this exact file is already stored as an invoice. */
+    public boolean existsWithFile(String sha256) {
+        Integer count = jdbc.queryForObject("SELECT count(*) FROM invoice WHERE file_sha256 = ?", Integer.class, sha256);
+        return count != null && count > 0;
+    }
+
+    /** The uploaded file exactly as received (XML or PDF), or empty if there is no such invoice. */
+    public Optional<byte[]> originalFile(UUID id) {
+        return jdbc.query("SELECT original_file FROM invoice WHERE id = ?", (rs, row) -> rs.getBytes(1), id)
+                .stream().findFirst();
+    }
+
+    private static Instant instant(ResultSet rs, String column) throws SQLException {
+        OffsetDateTime value = rs.getObject(column, OffsetDateTime.class);
+        return value == null ? null : value.toInstant();
     }
 }

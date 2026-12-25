@@ -43,7 +43,34 @@ public final class TestPdfs {
             "",
             "The machine-readable invoice is attached as factur-x.xml (ZUGFeRD / Factur-X, profile EN 16931).");
 
+    /** A plain PDF invoice: only a printed page, no invoice XML. Its values add up. */
+    public static final List<String> PLAIN_PAGE = List.of(
+            "INVOICE RE-2026-003",
+            "Invented companies and data, for testing only.",
+            "",
+            "Seller: Muster Büro GmbH, VAT ID DE000000001",
+            "Buyer: Beispiel Kunde AG, buyer reference PO-4711",
+            "Issue date: 2026-12-10      Due date: 2027-01-09",
+            "",
+            "1   Desk lamp         2 x 45.00 EUR        90.00 EUR",
+            "2   Paper, 5 boxes    1 x 30.00 EUR        30.00 EUR",
+            "",
+            "Total without VAT:      120.00 EUR",
+            "VAT 19%:                 22.80 EUR",
+            "Total with VAT:         142.80 EUR",
+            "",
+            "Payable within 30 days.");
+
     private TestPdfs() {
+    }
+
+    /** A PDF with only printed text and no attachment, like most PDF invoices today. */
+    public static byte[] plain(List<String> lines) {
+        try (PDDocument document = page(lines)) {
+            return save(document);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     /** One attachment, compressed with FlateDecode like a real ZUGFeRD file. */

@@ -5,18 +5,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.rameshnaik.einvoice.Samples;
-import java.io.ByteArrayOutputStream;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 /**
  * Starts the whole app against a real PostgreSQL database and calls it over HTTP.
@@ -27,15 +23,19 @@ import org.springframework.jdbc.core.JdbcTemplate;
         "spring.flyway.default-schema=integration_test"})
 class InvoiceApiIT {
 
-    private static final String BOUNDARY = "test-boundary";
-
     @Value("${local.server.port}")
     private int port;
 
     @Autowired
     private JdbcTemplate jdbc;
 
-    private final HttpClient http = HttpClient.newHttpClient();
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    @BeforeEach
+    void createTheTestUsers() {
+        ApiClient.ensureTestUsers(jdbc, passwordEncoder);
+    }
 
     @BeforeEach
     void emptyTheTestTables() {
@@ -87,23 +87,12 @@ class InvoiceApiIT {
         assertTrue(second.body().contains("NEEDS_REVIEW"));
     }
 
+    /** Since phase 3 every request needs a login. These tests act as a user with the UPLOADER role. */
     private HttpResponse<String> upload(String sample) throws Exception {
-        ByteArrayOutputStream body = new ByteArrayOutputStream();
-        body.write(("--" + BOUNDARY + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"" + sample
-                + "\"\r\nContent-Type: application/xml\r\n\r\n").getBytes(StandardCharsets.UTF_8));
-        body.write(Samples.bytes(sample));
-        body.write(("\r\n--" + BOUNDARY + "--\r\n").getBytes(StandardCharsets.UTF_8));
-        return http.send(HttpRequest.newBuilder(uri("/api/invoices"))
-                .header("Content-Type", "multipart/form-data; boundary=" + BOUNDARY)
-                .POST(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray())).build(),
-                HttpResponse.BodyHandlers.ofString());
+        return new ApiClient(port).upload(ApiClient.UPLOADER, sample);
     }
 
     private HttpResponse<String> get(String path) throws Exception {
-        return http.send(HttpRequest.newBuilder(uri(path)).build(), HttpResponse.BodyHandlers.ofString());
-    }
-
-    private URI uri(String path) {
-        return URI.create("http://127.0.0.1:" + port + path);
+        return new ApiClient(port).get(ApiClient.UPLOADER, path);
     }
 }

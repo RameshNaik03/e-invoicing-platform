@@ -1,0 +1,123 @@
+package dev.rameshnaik.einvoice.service;
+
+import dev.rameshnaik.einvoice.domain.ActionRefusedException;
+import dev.rameshnaik.einvoice.domain.ActionRefusedException.Reason;
+import dev.rameshnaik.einvoice.domain.AuditAction;
+import dev.rameshnaik.einvoice.domain.Role;
+import dev.rameshnaik.einvoice.persistence.AuditLog;
+import dev.rameshnaik.einvoice.persistence.UserRepository;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Set;
+import java.util.regex.Pattern;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Creates and disables users. There is no self-registration: an admin creates every account. */
+@Service
+public class UserService {
+
+    /** What the API shows about a user. The password hash is never part of it. */
+    public record UserSummary(String username, Set<Role> roles, boolean enabled, Instant createdAt) {
+    }
+
+    private static final Pattern USERNAME = Pattern.compile("[a-z0-9._-]{3,50}");
+    static final int MIN_PASSWORD_LENGTH = 12;
+    /** BCrypt only uses the first 72 bytes of a password, so longer ones are refused instead of cut silently. */
+    static final int MAX_PASSWORD_BYTES = 72;
+
+    private final UserRepository users;
+    private final AuditLog auditLog;
+    private final PasswordEncoder passwordEncoder;
+
+    public UserService(UserRepository users, AuditLog auditLog, PasswordEncoder passwordEncoder) {
+        this.users = users;
+        this.auditLog = auditLog;
+        this.passwordEncoder = passwordEncoder;
+    }
+
+    @Transactional
+    public UserSummary create(String username, String password, Set<Role> roles, String actor) {
+        if (username == null || !USERNAME.matcher(username).matches()) {
+            throw new ActionRefusedException(Reason.INVALID_INPUT,
+                    "The username must be 3 to 50 characters: lower-case letters, digits, dot, dash or underscore.");
+        }
+        if (password == null || password.length() < MIN_PASSWORD_LENGTH) {
+            throw new ActionRefusedException(Reason.INVALID_INPUT,
+                    "The password must be at least " + MIN_PASSWORD_LENGTH + " characters long.");
+        }
+        if (password.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
+            throw new ActionRefusedException(Reason.INVALID_INPUT,
+                    "The password is too long (at most " + MAX_PASSWORD_BYTES + " bytes).");
+        }
+        if (roles == null || roles.isEmpty()) {
+            throw new ActionRefusedException(Reason.INVALID_INPUT, "A user needs at least one role.");
+        }
+        Set<Role> copy = EnumSet.copyOf(roles);
+        try {
+            users.create(username, passwordEncoder.encode(password), copy, Instant.now());
+        } catch (DuplicateKeyException e) {
+            throw new ActionRefusedException(Reason.CONFLICT, "The username " + username + " is already taken.");
+        }
+        auditLog.record(actor, AuditAction.USER_CREATED, null, "User " + username + " with roles " + copy);
+        return summary(username);
+    }
+
+    /** A disabled user can no longer log in. Their name stays in the audit log and on their invoices. */
+    @Transactional
+    public UserSummary disable(String username, String actor) {
+        if (username.equals(actor)) {
+            throw new ActionRefusedException(Reason.INVALID_INPUT,
+                    "You cannot disable your own account. Ask another admin.");
+        }
+        if (!users.disable(username)) {
+            throw new ActionRefusedException(Reason.NOT_FOUND, "There is no user " + username + ".");
+        }
+        auditLog.record(actor, AuditAction.USER_DISABLED, null, "User " + username);
+        return summary(username);
+    }
+
+    public List<UserSummary> list() {
+        return users.findAll().stream()
+                .map(user -> new UserSummary(user.username(), user.roles(), user.enabled(), user.createdAt()))
+                .toList();
+    }
+
+    /**
+     * For the public demo: makes sure the user exists, is enabled and has exactly this password, even after
+     * DEMO_PASSWORD was changed. Returns what it had to do, for the start-up log.
+     */
+    @Transactional
+    public String ensureDemoUser(String username, String password, Set<Role> roles) {
+        var stored = users.find(username);
+        if (stored.isEmpty()) {
+            create(username, password, roles, "demo-setup");
+            return "created";
+        }
+        if (stored.get().enabled() && passwordEncoder.matches(password, stored.get().passwordHash())) {
+            return "unchanged";
+        }
+        users.resetPasswordAndEnable(username, passwordEncoder.encode(password));
+        return "password reset to DEMO_PASSWORD and enabled";
+    }
+
+    /** Creates the first admin, but only while there are no users at all. Returns true if it did. */
+    @Transactional
+    public boolean createFirstAdmin(String username, String password) {
+        if (!users.isEmpty()) {
+            return false;
+        }
+        create(username, password, EnumSet.of(Role.ADMIN), "bootstrap");
+        return true;
+    }
+
+    private UserSummary summary(String username) {
+        return users.find(username)
+                .map(user -> new UserSummary(user.username(), user.roles(), user.enabled(), user.createdAt()))
+                .orElseThrow();
+    }
+}
