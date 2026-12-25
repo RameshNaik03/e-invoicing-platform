@@ -1,0 +1,47 @@
+package dev.rameshnaik.einvoice.api;
+
+import dev.rameshnaik.einvoice.domain.Role;
+import dev.rameshnaik.einvoice.service.UserService;
+import dev.rameshnaik.einvoice.service.UserService.UserSummary;
+import java.net.URI;
+import java.security.Principal;
+import java.util.List;
+import java.util.Set;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/** User management. Only admins get here (see SecurityConfig). */
+@RestController
+@RequestMapping("/api/users")
+public class UserController {
+
+    public record CreateUserRequest(String username, String password, Set<Role> roles) {
+    }
+
+    private final UserService service;
+
+    public UserController(UserService service) {
+        this.service = service;
+    }
+
+    @GetMapping
+    public List<UserSummary> list() {
+        return service.list();
+    }
+
+    @PostMapping
+    public ResponseEntity<UserSummary> create(@RequestBody CreateUserRequest request, Principal admin) {
+        UserSummary created = service.create(request.username(), request.password(), request.roles(), admin.getName());
+        return ResponseEntity.created(URI.create("/api/users/" + created.username())).body(created);
+    }
+
+    @PostMapping("/{username}/disable")
+    public UserSummary disable(@PathVariable("username") String username, Principal admin) {
+        return service.disable(username, admin.getName());
+    }
+}

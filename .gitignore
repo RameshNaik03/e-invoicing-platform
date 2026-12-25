@@ -5,3 +5,7 @@ target/
 .env
 .DS_Store
 LEARN.md
+node_modules/
+frontend/dist/
+# Filled only inside the Docker build with the built screens.
+src/main/resources/static/

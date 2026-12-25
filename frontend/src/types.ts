@@ -1,0 +1,149 @@
+// The shapes the Spring Boot API sends. Kept by hand next to the Java records they mirror.
+
+export type Role = 'UPLOADER' | 'APPROVER' | 'ADMIN';
+
+export const ALL_ROLES: Role[] = ['UPLOADER', 'APPROVER', 'ADMIN'];
+
+export type InvoiceStatus = 'READY_FOR_APPROVAL' | 'NEEDS_REVIEW' | 'APPROVED' | 'REJECTED';
+
+export const ALL_STATUSES: InvoiceStatus[] = ['READY_FOR_APPROVAL', 'NEEDS_REVIEW', 'APPROVED', 'REJECTED'];
+
+export interface Me {
+  username: string;
+  roles: Role[];
+}
+
+export interface Finding {
+  code: string;
+  severity: 'ERROR' | 'WARNING';
+  message: string;
+}
+
+/** Mirrors StoredInvoice.java. Money arrives as JSON numbers. */
+export interface Invoice {
+  id: string;
+  number: string | null;
+  sellerName: string | null;
+  buyerName: string | null;
+  issueDate: string | null;
+  dueDate: string | null;
+  currency: string | null;
+  netTotal: number | null;
+  vatTotal: number | null;
+  grossTotal: number | null;
+  status: InvoiceStatus;
+  uploadedAt: string;
+  findings: Finding[];
+  uploadedBy: string | null;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  decisionComment: string | null;
+  source: InvoiceSource;
+}
+
+/** Where the data came from. AI_CONFIRMED: read by AI from a plain PDF, then checked by the uploader. */
+export type InvoiceSource = 'XML' | 'PDF_ATTACHMENT' | 'AI_CONFIRMED';
+
+/** GET /api/demo. Users and password only on a public demo server. */
+export interface DemoInfo {
+  demo: boolean;
+  users?: Record<string, string>;
+  password?: string;
+}
+
+export interface Settings {
+  aiEnabled: boolean;
+}
+
+/** Mirrors ExplanationRepository.StoredExplanation. */
+export interface Explanation {
+  invoiceId: string;
+  whatIsWrong: string;
+  likelyCause: string;
+  whatToDo: string;
+  model: string;
+  createdBy: string;
+  createdAt: string;
+}
+
+/** Mirrors InvoiceData.java: invoice values as text, as read by the AI or typed by the person. */
+export interface InvoiceData {
+  number: string;
+  issueDate: string;
+  dueDate: string;
+  paymentTerms: string;
+  currency: string;
+  buyerReference: string;
+  sellerName: string;
+  sellerTaxId: string;
+  buyerName: string;
+  lines: DataLine[];
+  vatBreakdown: DataVat[];
+  totals: DataTotals;
+  notes: string;
+}
+
+export interface DataLine {
+  id: string;
+  itemName: string;
+  quantity: string;
+  unitPrice: string;
+  netAmount: string;
+}
+
+export interface DataVat {
+  category: string;
+  rate: string;
+  taxableAmount: string;
+  taxAmount: string;
+}
+
+export interface DataTotals {
+  lineTotal: string;
+  allowances: string;
+  charges: string;
+  net: string;
+  vat: string;
+  gross: string;
+  prepaid: string;
+  amountDue: string;
+}
+
+/** Mirrors DraftRepository.Draft. */
+export interface Draft {
+  id: string;
+  status: 'OPEN' | 'CONFIRMED' | 'DISCARDED';
+  extracted: InvoiceData;
+  model: string;
+  createdBy: string;
+  createdAt: string;
+  closedAt: string | null;
+  invoiceId: string | null;
+}
+
+export type AuditAction =
+  | 'INVOICE_UPLOADED'
+  | 'INVOICE_APPROVED'
+  | 'INVOICE_REJECTED'
+  | 'USER_CREATED'
+  | 'USER_DISABLED'
+  | 'LOGIN_FAILED'
+  | 'INVOICE_EXPLAINED_BY_AI'
+  | 'PDF_READ_BY_AI'
+  | 'DRAFT_DISCARDED';
+
+export interface AuditEvent {
+  id: number;
+  occurredAt: string;
+  actor: string;
+  action: AuditAction;
+  invoiceId: string | null;
+  details: string | null;
+}
+
+export interface UserSummary {
+  username: string;
+  roles: Role[];
+  enabled: boolean;
+  createdAt: string;
+}

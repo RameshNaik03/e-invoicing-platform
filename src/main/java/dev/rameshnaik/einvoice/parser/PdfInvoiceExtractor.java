@@ -65,7 +65,7 @@ final class PdfInvoiceExtractor {
         List<COSDictionary> found = new ArrayList<>();
         collect(tree, 0, Collections.newSetFromMap(new IdentityHashMap<>()), found);
         if (found.isEmpty()) {
-            throw new InvalidInvoiceFileException("This PDF contains no ZUGFeRD, Factur-X or XRechnung invoice XML "
+            throw new PdfWithoutInvoiceDataException("This PDF contains no ZUGFeRD, Factur-X or XRechnung invoice XML "
                     + "(an attachment named factur-x.xml, zugferd-invoice.xml or xrechnung.xml).");
         }
         if (found.size() > 1) {

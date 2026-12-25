@@ -1,0 +1,73 @@
+import { cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { api } from '../api';
+import { approver, invoice, uploader } from '../testData';
+import { DecisionPanel } from './DecisionPanel';
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+describe('DecisionPanel', () => {
+  it('shows the four-eyes rule instead of buttons on your own upload', () => {
+    const both = { username: 'anna', roles: ['UPLOADER' as const, 'APPROVER' as const] };
+    render(<DecisionPanel me={both} invoice={invoice()} onDecided={() => {}} />);
+
+    expect(screen.getByText('You uploaded this invoice, so another approver must decide on it.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
+  });
+
+  it('is not shown at all to users without the approver role', () => {
+    const { container } = render(<DecisionPanel me={uploader} invoice={invoice()} onDecided={() => {}} />);
+    expect(container.innerHTML).toBe('');
+  });
+
+  it('asks for a reason before rejecting, without calling the server', async () => {
+    const reject = vi.spyOn(api, 'reject');
+    render(<DecisionPanel me={approver} invoice={invoice()} onDecided={() => {}} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Reject' }));
+
+    expect(screen.getByRole('alert').textContent).toBe('A reason is required to reject an invoice.');
+    expect(reject).not.toHaveBeenCalled();
+  });
+
+  it('asks for a comment before approving an invoice with problems', async () => {
+    const approve = vi.spyOn(api, 'approve');
+    render(<DecisionPanel me={approver} invoice={invoice({ status: 'NEEDS_REVIEW' })} onDecided={() => {}} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
+
+    expect(screen.getByRole('alert').textContent).toContain('Write a comment');
+    expect(approve).not.toHaveBeenCalled();
+  });
+
+  it('rejects with the reason and reports the updated invoice', async () => {
+    const rejected = invoice({ status: 'REJECTED', decidedBy: 'ben', decisionComment: 'Wrong buyer' });
+    const reject = vi.spyOn(api, 'reject').mockResolvedValue(rejected);
+    const onDecided = vi.fn();
+    render(<DecisionPanel me={approver} invoice={invoice()} onDecided={onDecided} />);
+
+    await userEvent.type(screen.getByLabelText('Comment or reason'), '  Wrong buyer ');
+    await userEvent.click(screen.getByRole('button', { name: 'Reject' }));
+
+    expect(reject).toHaveBeenCalledWith('11111111-2222-3333-4444-555555555555', 'Wrong buyer');
+    expect(onDecided).toHaveBeenCalledWith(rejected);
+  });
+
+  it('shows the server message when someone else decided first', async () => {
+    const { ApiError } = await import('../api');
+    vi.spyOn(api, 'approve').mockRejectedValue(
+      new ApiError(409, 'Someone else decided on this invoice a moment ago. Reload it to see the decision.'),
+    );
+    render(<DecisionPanel me={approver} invoice={invoice()} onDecided={() => {}} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
+
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Someone else decided on this invoice a moment ago. Reload it to see the decision.',
+    );
+  });
+});

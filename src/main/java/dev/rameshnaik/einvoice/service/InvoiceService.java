@@ -1,9 +1,17 @@
 package dev.rameshnaik.einvoice.service;
 
+import dev.rameshnaik.einvoice.domain.ActionRefusedException;
+import dev.rameshnaik.einvoice.domain.ActionRefusedException.Reason;
+import dev.rameshnaik.einvoice.domain.ApprovalPolicy;
+import dev.rameshnaik.einvoice.domain.ApprovalPolicy.Decision;
+import dev.rameshnaik.einvoice.domain.AuditAction;
+import dev.rameshnaik.einvoice.domain.AuditEvent;
 import dev.rameshnaik.einvoice.domain.Finding;
 import dev.rameshnaik.einvoice.domain.Invoice;
+import dev.rameshnaik.einvoice.domain.InvoiceSource;
 import dev.rameshnaik.einvoice.domain.InvoiceStatus;
 import dev.rameshnaik.einvoice.parser.InvoiceReader;
+import dev.rameshnaik.einvoice.persistence.AuditLog;
 import dev.rameshnaik.einvoice.persistence.InvoiceRepository;
 import dev.rameshnaik.einvoice.persistence.StoredInvoice;
 import dev.rameshnaik.einvoice.validation.InvoiceValidator;
@@ -19,36 +27,81 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** The main story of the app: read, check, look for duplicates, save. */
+/** The main story of the app: read, check, look for duplicates, save; later approve or reject. */
 @Service
 public class InvoiceService {
 
     private final InvoiceReader reader;
     private final InvoiceValidator validator;
     private final InvoiceRepository repository;
+    private final AuditLog auditLog;
 
-    public InvoiceService(InvoiceReader reader, InvoiceValidator validator, InvoiceRepository repository) {
+    public InvoiceService(InvoiceReader reader, InvoiceValidator validator, InvoiceRepository repository,
+                          AuditLog auditLog) {
         this.reader = reader;
         this.validator = validator;
         this.repository = repository;
+        this.auditLog = auditLog;
     }
 
-    /** One transaction: the invoice and its findings are saved together, or not at all. */
+    /** One transaction: the invoice, its findings and the audit event are saved together, or not at all. */
     @Transactional
-    public StoredInvoice upload(byte[] file) {
+    public StoredInvoice upload(byte[] file, String uploader) {
         Invoice invoice = reader.read(file);
+        InvoiceSource source = startsWithPdfMarker(file) ? InvoiceSource.PDF_ATTACHMENT : InvoiceSource.XML;
+        return checkAndSave(invoice, file, uploader, source, "");
+    }
+
+    /**
+     * The same checks and the same saving for every source, so values a person confirmed from an AI draft go
+     * through exactly the rules an XML file does. Must run inside the caller's transaction.
+     */
+    StoredInvoice checkAndSave(Invoice invoice, byte[] file, String uploader, InvoiceSource source,
+                               String auditNote) {
         List<Finding> findings = new ArrayList<>(validator.validate(invoice));
         if (repository.existsFromSameSeller(invoice)) {
             findings.add(Finding.error("DUP-01",
                     "This seller already sent an invoice with number " + invoice.number() + "."));
         }
         UUID id = UUID.randomUUID();
+        InvoiceStatus status = InvoiceStatus.from(findings);
         try {
-            repository.save(id, invoice, InvoiceStatus.from(findings), findings, sha256(file), file, Instant.now());
+            repository.save(id, invoice, status, findings, sha256(file), file, Instant.now(), uploader, source);
         } catch (DuplicateKeyException e) {
             // The database decides, so two uploads at the same moment cannot both succeed.
             throw new FileAlreadyUploadedException();
         }
+        auditLog.record(uploader, AuditAction.INVOICE_UPLOADED, id,
+                "Invoice " + invoice.number() + ", status " + status + ", " + findings.size() + " finding(s)"
+                        + auditNote);
+        return repository.findById(id).orElseThrow();
+    }
+
+    public static boolean isPdf(byte[] file) {
+        return startsWithPdfMarker(file);
+    }
+
+    static boolean startsWithPdfMarker(byte[] file) {
+        byte[] marker = {'%', 'P', 'D', 'F', '-'};
+        return file.length >= marker.length && java.util.Arrays.equals(file, 0, marker.length, marker, 0, marker.length);
+    }
+
+    /**
+     * Approves or rejects an invoice. The rules are in ApprovalPolicy. The update only succeeds if the
+     * status is still the one the rules were checked against, so a decision made by someone else in the
+     * meantime is never overwritten.
+     */
+    @Transactional
+    public StoredInvoice decide(UUID id, String actor, Decision decision, String comment) {
+        StoredInvoice invoice = repository.findById(id).orElseThrow(() -> invoiceNotFound(id));
+        InvoiceStatus decided = ApprovalPolicy.decide(invoice.status(), invoice.uploadedBy(), actor, decision, comment);
+        String text = comment == null || comment.isBlank() ? null : comment.strip();
+        if (!repository.decide(id, invoice.status(), decided, actor, Instant.now(), text)) {
+            throw new ActionRefusedException(Reason.CONFLICT,
+                    "Someone else decided on this invoice a moment ago. Reload it to see the decision.");
+        }
+        AuditAction action = decision == Decision.APPROVE ? AuditAction.INVOICE_APPROVED : AuditAction.INVOICE_REJECTED;
+        auditLog.record(actor, action, id, text);
         return repository.findById(id).orElseThrow();
     }
 
@@ -56,11 +109,25 @@ public class InvoiceService {
         return repository.findById(id);
     }
 
+    /** The original file, so an approver can compare the values with the document. */
+    public byte[] originalFile(UUID id) {
+        return repository.originalFile(id).orElseThrow(() -> invoiceNotFound(id));
+    }
+
+    public List<AuditEvent> history(UUID id) {
+        repository.findById(id).orElseThrow(() -> invoiceNotFound(id));
+        return auditLog.forInvoice(id);
+    }
+
+    static ActionRefusedException invoiceNotFound(UUID id) {
+        return new ActionRefusedException(Reason.NOT_FOUND, "There is no invoice with id " + id + ".");
+    }
+
     public List<StoredInvoice> latest() {
         return repository.findLatest();
     }
 
-    private static String sha256(byte[] file) {
+    static String sha256(byte[] file) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(file));
         } catch (NoSuchAlgorithmException e) {

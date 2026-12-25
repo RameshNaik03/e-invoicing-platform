@@ -9,5 +9,33 @@ services:
       - "127.0.0.1:5432:5432"
     volumes:
       - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "einvoice"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # The whole app from the Docker image, as it runs in the cloud. Only with:
+  #   docker compose --profile app up --build
+  # Plain `docker compose up -d` still starts only the database. Uses the same database as
+  # `mvn spring-boot:run`, so do not switch DEMO_MODE on here unless you want the demo users in it for good.
+  app:
+    profiles: ["app"]
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/einvoice
+      DB_USER: einvoice
+      DB_PASSWORD: local-dev-only
+      BOOTSTRAP_ADMIN_USERNAME: ${BOOTSTRAP_ADMIN_USERNAME:-}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+      DEMO_MODE: ${DEMO_MODE:-false}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-}
+    ports:
+      # Open http://localhost:8080 (not 127.0.0.1): browsers accept the Secure session cookie on localhost.
+      - "127.0.0.1:8080:8080"
+
 volumes:
   db-data:

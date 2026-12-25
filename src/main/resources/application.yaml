@@ -10,5 +10,30 @@ spring:
       max-file-size: 5MB
       max-request-size: 6MB
 server:
-  # There is no login yet (phase 3), so only this computer may connect.
+  servlet:
+    session:
+      timeout: 30m
+      cookie:
+        http-only: true
+        same-site: strict
+        # Plain HTTP on this computer while developing. The prod profile (application-prod.yaml) sets it to true.
+        secure: false
+  # Login uses HTTP Basic, which sends the password with every request. Without HTTPS only this computer may
+  # connect. The prod profile, which runs behind an HTTPS proxy, listens on all addresses.
   address: 127.0.0.1
+app:
+  ai:
+    # AI help (explanations, reading plain PDFs). Off by default: when off, no data leaves the server.
+    # When on, invoice data and PDFs are sent to Anthropic's Claude API. Credentials: ANTHROPIC_API_KEY
+    # or a sign-in made with `ant auth login`.
+    enabled: ${AI_ENABLED:false}
+    model: ${AI_MODEL:claude-opus-5-6}
+  demo:
+    # A public demo: a banner on every page, and demo-uploader / demo-approver with this password, which
+    # the login page shows. AI help must stay off.
+    enabled: ${DEMO_MODE:false}
+    password: ${DEMO_PASSWORD:}
+  bootstrap-admin:
+    # Creates the first admin when there are no users yet. Leave empty afterwards.
+    username: ${BOOTSTRAP_ADMIN_USERNAME:}
+    password: ${BOOTSTRAP_ADMIN_PASSWORD:}
