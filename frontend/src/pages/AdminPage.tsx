@@ -44,68 +44,72 @@ export function AdminPage({ me }: { me: Me }) {
 
       <section className="panel" aria-label="Users">
         <h2>Users</h2>
-        <table>
-          <thead>
-            <tr>
-              <th>Username</th>
-              <th>Roles</th>
-              <th>Status</th>
-              <th>Created</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {users.map((user) => (
-              <tr key={user.username}>
-                <td>{user.username}</td>
-                <td>{user.roles.join(', ')}</td>
-                <td>{user.enabled ? 'Active' : 'Disabled'}</td>
-                <td>{dateTime(user.createdAt)}</td>
-                <td>
-                  {user.enabled && user.username !== me.username && (
-                    <button type="button" className="small" onClick={() => disable(user.username)}>
-                      Disable
-                    </button>
-                  )}
-                </td>
+        <div className="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Username</th>
+                <th>Roles</th>
+                <th>Status</th>
+                <th>Created</th>
+                <th />
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {users.map((user) => (
+                <tr key={user.username}>
+                  <td>{user.username}</td>
+                  <td>{user.roles.join(', ')}</td>
+                  <td>{user.enabled ? 'Active' : 'Disabled'}</td>
+                  <td>{dateTime(user.createdAt)}</td>
+                  <td>
+                    {user.enabled && user.username !== me.username && (
+                      <button type="button" className="small" onClick={() => disable(user.username)}>
+                        Disable
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
         <CreateUserForm onCreated={load} />
       </section>
 
       <section className="panel" aria-label="Audit log">
         <h2>Audit log</h2>
         <p className="hint">The newest 100 events. Nothing here can be changed or deleted.</p>
-        <table>
-          <thead>
-            <tr>
-              <th>When</th>
-              <th>Who</th>
-              <th>What</th>
-              <th>Details</th>
-            </tr>
-          </thead>
-          <tbody>
-            {events.map((event) => (
-              <tr key={event.id}>
-                <td>{dateTime(event.occurredAt)}</td>
-                <td>{event.actor}</td>
-                <td>{event.action}</td>
-                <td>
-                  {text(event.details)}
-                  {event.invoiceId && (
-                    <>
-                      {' '}
-                      <a href={links.invoice(event.invoiceId)}>Open</a>
-                    </>
-                  )}
-                </td>
+        <div className="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>When</th>
+                <th>Who</th>
+                <th>What</th>
+                <th>Details</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {events.map((event) => (
+                <tr key={event.id}>
+                  <td>{dateTime(event.occurredAt)}</td>
+                  <td>{event.actor}</td>
+                  <td>{event.action}</td>
+                  <td>
+                    {text(event.details)}
+                    {event.invoiceId && (
+                      <>
+                        {' '}
+                        <a href={links.invoice(event.invoiceId)}>Open</a>
+                      </>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </section>
     </>
   );

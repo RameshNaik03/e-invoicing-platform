@@ -6,7 +6,7 @@ import { InvoiceDetailPage } from './pages/InvoiceDetailPage';
 import { InvoiceListPage } from './pages/InvoiceListPage';
 import { LoginPage } from './pages/LoginPage';
 import { UploadPage } from './pages/UploadPage';
-import { links, type Route, useRoute } from './router';
+import { links, navigate, type Route, useRoute } from './router';
 import type { DemoInfo, Me, Role } from './types';
 
 export function App() {
@@ -42,6 +42,15 @@ export function App() {
       .then(setMe, () => setMe(null));
   }, []);
 
+  function loggedIn(user: Me) {
+    // The address may still be a page of the previous user that this one may not open.
+    const role = requiredRole(route);
+    if (role && !user.roles.includes(role)) {
+      navigate(links.invoices);
+    }
+    setMe(user);
+  }
+
   if (me === undefined) {
     return <p className="center">Loading…</p>;
   }
@@ -49,7 +58,7 @@ export function App() {
     return (
       <>
         {demo && <DemoBanner />}
-        <LoginPage onLoggedIn={setMe} demo={demo} />
+        <LoginPage onLoggedIn={loggedIn} demo={demo} />
       </>
     );
   }
@@ -88,23 +97,36 @@ export function App() {
   );
 }
 
+/** The role a page needs, or null if every user may open it. */
+function requiredRole(route: Route): Role | null {
+  switch (route.page) {
+    case 'upload':
+    case 'draft':
+      return 'UPLOADER';
+    case 'admin':
+      return 'ADMIN';
+    default:
+      return null;
+  }
+}
+
 function Page({ me, route, aiEnabled }: { me: Me; route: Route; aiEnabled: boolean }) {
-  // These checks only hide what the user cannot use. The server enforces the roles on every request.
+  // This check only hides what the user cannot use. The server enforces the roles on every request.
+  const role = requiredRole(route);
+  if (role && !me.roles.includes(role)) {
+    return <NotAllowed role={role} />;
+  }
   switch (route.page) {
     case 'invoices':
       return <InvoiceListPage />;
     case 'invoice':
       return <InvoiceDetailPage key={route.id} me={me} id={route.id} aiEnabled={aiEnabled} />;
     case 'upload':
-      return me.roles.includes('UPLOADER') ? <UploadPage aiEnabled={aiEnabled} /> : <NotAllowed role="UPLOADER" />;
+      return <UploadPage aiEnabled={aiEnabled} />;
     case 'draft':
-      return me.roles.includes('UPLOADER') ? (
-        <DraftPage key={route.id} me={me} id={route.id} />
-      ) : (
-        <NotAllowed role="UPLOADER" />
-      );
+      return <DraftPage key={route.id} me={me} id={route.id} />;
     case 'admin':
-      return me.roles.includes('ADMIN') ? <AdminPage me={me} /> : <NotAllowed role="ADMIN" />;
+      return <AdminPage me={me} />;
     case 'not-found':
       return (
         <p>

@@ -72,9 +72,13 @@ public class InvoiceService {
             throw new FileAlreadyUploadedException();
         }
         auditLog.record(uploader, AuditAction.INVOICE_UPLOADED, id,
-                "Invoice " + invoice.number() + ", status " + status + ", " + findings.size() + " finding(s)"
+                "Invoice " + numberOrPlaceholder(invoice) + ", status " + status + ", " + findings.size() + " finding(s)"
                         + auditNote);
         return repository.findById(id).orElseThrow();
+    }
+
+    private static String numberOrPlaceholder(Invoice invoice) {
+        return invoice.number() == null || invoice.number().isBlank() ? "(no number)" : invoice.number();
     }
 
     public static boolean isPdf(byte[] file) {
