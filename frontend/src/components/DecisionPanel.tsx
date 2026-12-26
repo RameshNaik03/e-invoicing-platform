@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api, ApiError } from '../api';
-import { commentProblem, type Decision, MAX_COMMENT_LENGTH, whyNoDecision } from '../rules';
+import { commentProblem, type Decision, isDecided, MAX_COMMENT_LENGTH, whyNoDecision } from '../rules';
 import type { DemoInfo, Invoice, Me } from '../types';
 
 interface Props {
@@ -21,6 +21,10 @@ export function DecisionPanel({ me, invoice, onDecided, demo = null }: Props) {
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  if (isDecided(invoice.status)) {
+    const decision = invoice.status === 'APPROVED' ? 'Approved' : 'Rejected';
+    return <p className="decision-note">{decision}. This decision is final.</p>;
+  }
   const blocked = whyNoDecision(me, invoice);
   if (blocked) {
     // Only approvers see why they cannot decide; for everyone else the panel is simply not there.

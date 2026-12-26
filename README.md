@@ -70,7 +70,7 @@ it runs on a server.
 shows what a person decides. The rules' findings are grouped into six checks: required fields, line amounts, VAT,
 totals, dates and duplicates (`frontend/src/checks.ts`). A test reads the codes from the Java source and fails if a
 code belongs to no check or to two. For wrong amounts the page shows "On the invoice" and "Should be". Both numbers
-are stored with the finding, never read out of its text; findings saved before version 4 of the database show only
+are stored with the finding, never read out of its text, and the text below does not repeat them; findings saved before version 4 of the database show only
 their message.
 
 The menu shows only what your roles allow. That is only a convenience: the server checks the role on every request.
@@ -288,7 +288,8 @@ With `DEMO_MODE=true` (as in `render.yaml`) the app becomes a public demo:
 - A dark banner on every page says that the invoices are invented and that all visitors share the same data.
 - **No files.** The server refuses uploads and everything about AI drafts (403), for every user. Instead,
   `demo-uploader` has buttons that create a sample invoice: correct, wrong VAT, or missing fields (no due date and no
-  buyer reference). Each one gets a new number such as `DEMO-20261226-7F3A9C21B4`, so every visitor can click every
+  buyer reference). Five invented sellers with different amounts take turns; the issue date is today and the due
+  date is in 30 days. Each one gets a new number such as `DEMO-20261226-7F3A9C21B4`, so every visitor can click every
   button. It is an XML file that goes through the normal reader, rules, database and audit log.
 - **No free text.** Comments and rejection reasons come from a short fixed list. The server answers 400 for any other
   text. The page shows reasons to approve only for approving, and reasons to reject only for rejecting.

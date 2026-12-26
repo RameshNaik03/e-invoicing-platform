@@ -1,5 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../api';
+import { problemCount } from '../checks';
 import { ChecksPanel } from '../components/ChecksPanel';
 import { DecisionPanel } from '../components/DecisionPanel';
 import { ExampleExplanation } from '../components/ExampleExplanation';
@@ -9,12 +10,28 @@ import { date, dateTime, money, text } from '../format';
 import { isDecided, whyNoDecision } from '../rules';
 import type { AuditEvent, DemoInfo, Invoice, Me } from '../types';
 
-const ACTION_LABELS: Record<string, string> = {
-  INVOICE_UPLOADED: 'Uploaded',
-  INVOICE_APPROVED: 'Approved',
-  INVOICE_REJECTED: 'Rejected',
-  INVOICE_EXPLAINED_BY_AI: 'Explained by AI',
-};
+/** One step of the history in plain words. The audit log itself keeps its exact text; admins see that one. */
+function inPlainWords(event: AuditEvent, invoice: Invoice): string {
+  const reason = event.details ? `: ${event.details}` : '';
+  switch (event.action) {
+    case 'INVOICE_UPLOADED':
+      // The findings are saved with the upload and never change, so this is what was found at that moment.
+      return `Uploaded, ${invoice.findings.length === 0 ? 'no problems' : problemCount(invoice.findings)} found`;
+    case 'INVOICE_APPROVED':
+      return `Approved${reason}`;
+    case 'INVOICE_REJECTED':
+      return `Rejected${reason}`;
+    case 'INVOICE_EXPLAINED_BY_AI':
+      return 'Problems explained by AI';
+    default:
+      return event.action;
+  }
+}
+
+/** For values read by AI, the upload also says who confirmed them and what they changed. Approvers need to see that. */
+function aiNote(event: AuditEvent): string | null {
+  return event.action === 'INVOICE_UPLOADED' ? (event.details?.match(/Read by AI .*$/s)?.[0] ?? null) : null;
+}
 
 interface Props {
   me: Me;
@@ -86,6 +103,9 @@ export function InvoiceDetailPage({ me, id, aiEnabled, demo = null }: Props) {
           <h2>{mayDecide ? 'You decide' : decided ? 'A person decided' : 'A person decides'}</h2>
           <p className="sub">The app never approves an invoice by itself.</p>
           <DecisionPanel me={me} invoice={invoice} onDecided={load} demo={demo} />
+          {demo && !decided && invoice.uploadedBy === me.username && (
+            <p className="decision-note">Next step: log out and log in as demo-approver to decide</p>
+          )}
 
           <div className="people">
             <h3>Two people for every invoice</h3>
@@ -124,9 +144,11 @@ export function InvoiceDetailPage({ me, id, aiEnabled, demo = null }: Props) {
         <ol className="history">
           {history.map((event) => (
             <li key={event.id}>
-              <strong>{ACTION_LABELS[event.action] ?? event.action}</strong> by {event.actor},{' '}
-              {dateTime(event.occurredAt)}
-              {event.details && <div className="hint">{event.details}</div>}
+              <strong>{inPlainWords(event, invoice)}</strong>
+              <div className="hint">
+                {event.actor}, {dateTime(event.occurredAt)}
+              </div>
+              {invoice.source === 'AI_CONFIRMED' && aiNote(event) && <div className="hint">{aiNote(event)}</div>}
             </li>
           ))}
         </ol>

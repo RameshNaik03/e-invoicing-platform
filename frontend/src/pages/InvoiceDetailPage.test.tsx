@@ -56,4 +56,55 @@ describe('InvoiceDetailPage', () => {
 
     expect(await screen.findByRole('heading', { name: heading })).toBeTruthy();
   });
+
+  const NEXT_STEP = 'Next step: log out and log in as demo-approver to decide';
+
+  it.each([
+    ['the uploader in the demo', uploader, DEMO, invoice(), true],
+    ['the approver in the demo', approver, DEMO, invoice(), false],
+    ['the uploader after the decision', uploader, DEMO, invoice({ status: 'APPROVED', decidedBy: 'ben' }), false],
+    ['the uploader outside the demo', uploader, null, invoice(), false],
+  ])('shows the next step only to the uploader of an open demo invoice: %s', async (_who, me, demo, shown, visible) => {
+    vi.spyOn(api, 'invoice').mockResolvedValue(shown);
+    vi.spyOn(api, 'history').mockResolvedValue([]);
+    render(<InvoiceDetailPage me={me} id={ID} aiEnabled={false} demo={demo} />);
+
+    await screen.findByText('History');
+    expect(screen.queryByText(NEXT_STEP) !== null).toBe(visible);
+  });
+
+  it('tells the history in plain words', async () => {
+    vi.spyOn(api, 'invoice').mockResolvedValue(invoice({ status: 'REJECTED', findings: [finding('BR-CO-17')] }));
+    const event = { actor: 'anna', occurredAt: '2026-12-25T10:00:00Z', invoiceId: ID };
+    vi.spyOn(api, 'history').mockResolvedValue([
+      { ...event, id: 1, action: 'INVOICE_UPLOADED', details: 'Invoice X, status NEEDS_REVIEW, 1 finding(s)' },
+      { ...event, id: 2, action: 'INVOICE_EXPLAINED_BY_AI', details: 'Written by claude-opus-5-6' },
+      { ...event, id: 3, action: 'INVOICE_REJECTED', details: 'Wrong VAT amount' },
+    ]);
+    render(<InvoiceDetailPage me={approver} id={ID} aiEnabled={false} demo={DEMO} />);
+
+    expect(await screen.findByText('Uploaded, 1 problem found')).toBeTruthy();
+    expect(screen.getByText('Problems explained by AI')).toBeTruthy();
+    expect(screen.getByText('Rejected: Wrong VAT amount')).toBeTruthy();
+    expect(screen.queryByText(/NEEDS_REVIEW|finding\(s\)/)).toBeNull();
+  });
+
+  it('keeps who confirmed the values read by AI, and what they changed', async () => {
+    vi.spyOn(api, 'invoice').mockResolvedValue(invoice({ source: 'AI_CONFIRMED' }));
+    const note = 'Read by AI (fake-model), checked and confirmed by anna; changed: sellerTaxId';
+    vi.spyOn(api, 'history').mockResolvedValue([
+      {
+        id: 1,
+        actor: 'anna',
+        occurredAt: '2026-12-25T10:00:00Z',
+        invoiceId: ID,
+        action: 'INVOICE_UPLOADED',
+        details: `Invoice X, status READY_FOR_APPROVAL, 0 finding(s). ${note}`,
+      },
+    ]);
+    render(<InvoiceDetailPage me={approver} id={ID} aiEnabled={false} />);
+
+    expect(await screen.findByText('Uploaded, no problems found')).toBeTruthy();
+    expect(screen.getByText(note)).toBeTruthy();
+  });
 });

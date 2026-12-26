@@ -60,6 +60,19 @@ export function checkResults(findings: Finding[]): CheckResult[] {
   return unknown.length > 0 ? [...results, { check: OTHER, findings: unknown }] : results;
 }
 
+/**
+ * What a finding is about, for example "VAT at 19%". The page shows the amounts themselves from the finding's own
+ * fields, so the sentence with the same amounts is left out. A sentence this does not know is shown in full.
+ */
+export function messageWithoutAmounts({ message, expected, actual }: Finding): string {
+  if (expected === null || actual === null) {
+    return message;
+  }
+  return message
+    .replace(/ should be \S+, but the invoice says \S+\.$/, '')
+    .replace(/^The VAT amounts add up to \S+, but the VAT total is \S+\.$/, 'VAT total');
+}
+
 export function problemCount(findings: Finding[]): string {
   return findings.length === 1 ? '1 problem' : `${findings.length} problems`;
 }

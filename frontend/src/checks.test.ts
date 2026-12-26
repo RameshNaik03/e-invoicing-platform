@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHECKS, checkResults, summary } from './checks';
+import { CHECKS, checkResults, messageWithoutAmounts, summary } from './checks';
 import { finding } from './testData';
 
 /** The Java source itself, so a new rule on the server cannot be forgotten here. */
@@ -55,6 +55,33 @@ describe('the six checks', () => {
     const results = checkResults([finding('NEW-01')]);
     expect(results.at(-1)?.check.label).toBe('Other');
     expect(results.at(-1)?.findings.length).toBe(1);
+  });
+});
+
+describe('the message next to the amounts', () => {
+  const amounts = { expected: 190, actual: 150 };
+
+  it.each([
+    ['VAT at 19% should be 190.00, but the invoice says 150.00.', 'VAT at 19%'],
+    ['VAT at 7.5% should be 190.00, but the invoice says -150.00.', 'VAT at 7.5%'],
+    ['Line 1 should be 190.00, but the invoice says 150.00.', 'Line 1'],
+    ['Total with VAT should be 190.00, but the invoice says 150.00.', 'Total with VAT'],
+    ['The VAT amounts add up to 190.00, but the VAT total is 150.00.', 'VAT total'],
+    ['A new kind of sentence with 190.00.', 'A new kind of sentence with 190.00.'],
+  ])('%s', (message, expected) => {
+    expect(messageWithoutAmounts(finding('BR-CO-17', { message, ...amounts }))).toBe(expected);
+  });
+
+  it('knows every sentence of the server that has amounts', () => {
+    // Every finding with amounts ends in "expected, actual" in the Java rules. Both sentences are covered above.
+    const rules = Object.entries(JAVA).filter(([path]) => path.includes('/validation/')).map(([, source]) => source);
+    const sentences = rules.flatMap((source) => [...source.matchAll(/, but the [a-zA-Z ]+/g)].map((m) => m[0].trim()));
+    expect([...new Set(sentences)].sort()).toEqual([', but the VAT total is', ', but the invoice says']);
+  });
+
+  it('stays complete for an old finding without amounts', () => {
+    const message = 'VAT at 19% should be 190.00, but the invoice says 150.00.';
+    expect(messageWithoutAmounts(finding('BR-CO-17', { message }))).toBe(message);
   });
 });
 

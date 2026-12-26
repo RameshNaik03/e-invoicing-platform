@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { CHECKS, checkResults, problemCount } from '../checks';
+import { CHECKS, checkResults, messageWithoutAmounts, problemCount } from '../checks';
 import { money } from '../format';
 import type { Finding } from '../types';
 import { CheckIcon } from './Icons';
@@ -57,7 +57,7 @@ function FindingDetails({ finding, currency }: { finding: Finding; currency: str
           </div>
         </dl>
       )}
-      <p>{finding.message}</p>
+      <p>{messageWithoutAmounts(finding)}</p>
       <code>{finding.code}</code>
     </div>
   );

@@ -19,6 +19,18 @@ describe('DecisionPanel', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
+  it.each([
+    ['APPROVED' as const, 'Approved. This decision is final.'],
+    ['REJECTED' as const, 'Rejected. This decision is final.'],
+  ])('says that a decision is final: %s', (status, text) => {
+    for (const me of [approver, uploader]) {
+      render(<DecisionPanel me={me} invoice={invoice({ status, decidedBy: 'ben' })} onDecided={() => {}} />);
+      expect(screen.getByText(text)).toBeTruthy();
+      expect(screen.queryByRole('button')).toBeNull();
+      cleanup();
+    }
+  });
+
   it('is not shown at all to users without the approver role', () => {
     const { container } = render(<DecisionPanel me={uploader} invoice={invoice()} onDecided={() => {}} />);
     expect(container.innerHTML).toBe('');
