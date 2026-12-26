@@ -2,6 +2,8 @@
 
 This app checks German e-invoices for mistakes, and a person then approves or rejects each one.
 
+Live demo: https://e-invoicing-v90i.onrender.com (the first visit can take about a minute, because the free server sleeps).
+
 ![An invoice with wrong VAT: the green half shows what the app checked, the yellow half is where a person decides](docs/invoice.png)
 
 A Java backend that reads German e-invoices (XRechnung in UBL or CII format, and ZUGFeRD / Factur-X PDFs),
@@ -440,9 +442,8 @@ To add a format, write a class that implements `InvoiceParser` and add it in `In
   anyone can block a known username for 15 minutes. There is no limit on requests in general: BCrypt makes every
   login deliberately slow (about 0.1 s), so many login requests at once can load the CPU of a small plan, and each
   wrong password still adds one audit entry.
-- **Deployment was tested locally, not on Render.** The image, the `prod` profile and `DATABASE_URL` were tested with
-  Docker on this computer (with a stand-in for the proxy's `X-Forwarded-Proto` header). Render's own proxy and
-  Blueprint have not been tried yet.
+- **On Render, only the demo has been tried.** The live demo runs there behind Render's HTTPS proxy, with the `prod`
+  profile and demo mode on. A private installation (without demo mode) has not been tried on Render yet.
 - The free Render database is deleted after 30 days, and the free web service sleeps, so the first visit after a
   quiet time waits about a minute.
 - Users cannot change their own password yet, and a disabled user cannot be enabled again through the API.
