@@ -14,6 +14,10 @@ export default defineConfig({
       '/api': { target: 'http://127.0.0.1:8080' },
     },
   },
+  build: {
+    // Never put small files into the CSS as data: addresses. The Content-Security-Policy would block such fonts.
+    assetsInlineLimit: 0,
+  },
   test: {
     environment: 'jsdom',
   },

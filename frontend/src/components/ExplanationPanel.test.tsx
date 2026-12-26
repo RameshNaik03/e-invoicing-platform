@@ -34,7 +34,7 @@ describe('ExplanationPanel', () => {
 
     expect(explain).toHaveBeenCalledWith(ID);
     expect(await screen.findByText('Ask the seller for a corrected invoice.')).toBeTruthy();
-    expect(screen.getByText('Written by AI – can be wrong')).toBeTruthy();
+    expect(screen.getByText('AI explanation (can be wrong)')).toBeTruthy();
   });
 
   it('shows a stored explanation even when AI help is now switched off', async () => {

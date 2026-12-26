@@ -84,7 +84,10 @@ public class DemoMode implements ApplicationRunner {
         Map<String, Object> info = new LinkedHashMap<>();
         info.put("demo", enabled);
         if (enabled) {
-            info.put("users", Map.of(UPLOADER, "creates sample invoices", APPROVER, "approves or rejects them"));
+            Map<String, String> users = new LinkedHashMap<>(); // In the order a visitor needs them.
+            users.put(UPLOADER, "creates sample invoices");
+            users.put(APPROVER, "approves or rejects them");
+            info.put("users", users);
             info.put("password", password);
             info.put("approveComments", APPROVE_COMMENTS);
             info.put("rejectReasons", REJECT_REASONS);

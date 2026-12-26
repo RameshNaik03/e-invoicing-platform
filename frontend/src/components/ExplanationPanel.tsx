@@ -33,21 +33,16 @@ export function ExplanationPanel({ invoiceId, aiEnabled }: { invoiceId: string; 
   }
 
   return (
-    <section className="panel ai-panel" aria-label="AI explanation">
-      <h2>
-        Explanation <span className="badge badge-ai">Written by AI – can be wrong</span>
-      </h2>
+    <section className="ai-box" aria-label="AI explanation">
+      <h3>AI explanation (can be wrong)</h3>
       {explanation ? (
         <>
-          <h3>What is wrong</h3>
           <p>{explanation.whatIsWrong}</p>
-          <h3>Likely cause</h3>
           <p>{explanation.likelyCause}</p>
-          <h3>What to do</h3>
           <p>{explanation.whatToDo}</p>
           <p className="hint">
-            Asked by {explanation.createdBy}, {dateTime(explanation.createdAt)}, written by {explanation.model}. The
-            findings above come from the fixed rules and are what counts.
+            Written by AI. Asked by {explanation.createdBy}, {dateTime(explanation.createdAt)}, {explanation.model}. The
+            problems above come from the fixed rules and are what counts.
           </p>
         </>
       ) : (

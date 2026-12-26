@@ -1,4 +1,4 @@
-import type { DemoInfo, Draft, Invoice, InvoiceData, Me } from './types';
+import type { DemoInfo, Draft, Finding, Invoice, InvoiceData, Me } from './types';
 
 /** What the fake AI in the backend tests "reads" from the plain sample PDF. */
 export function invoiceData(overrides: Partial<InvoiceData> = {}): InvoiceData {
@@ -73,6 +73,11 @@ export function invoice(overrides: Partial<Invoice> = {}): Invoice {
 
 export const approver: Me = { username: 'ben', roles: ['APPROVER'] };
 export const uploader: Me = { username: 'anna', roles: ['UPLOADER'] };
+
+/** A finding as the server sends it. Without amounts, like most of them. */
+export function finding(code: string, overrides: Partial<Finding> = {}): Finding {
+  return { code, severity: 'ERROR', message: `Message of ${code}.`, expected: null, actual: null, ...overrides };
+}
 
 /** What a demo server answers on GET /api/demo. */
 export const DEMO: DemoInfo = {

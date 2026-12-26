@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../api';
+import { ChecksPanel } from '../components/ChecksPanel';
 import { DecisionPanel } from '../components/DecisionPanel';
+import { ExampleExplanation } from '../components/ExampleExplanation';
 import { ExplanationPanel } from '../components/ExplanationPanel';
-import { StatusBadge } from '../components/StatusBadge';
-import { dateTime, money, text } from '../format';
-import { links } from '../router';
+import { Person } from '../components/Person';
+import { date, dateTime, money, text } from '../format';
+import { isDecided, whyNoDecision } from '../rules';
 import type { AuditEvent, DemoInfo, Invoice, Me } from '../types';
 
 const ACTION_LABELS: Record<string, string> = {
@@ -45,79 +47,77 @@ export function InvoiceDetailPage({ me, id, aiEnabled, demo = null }: Props) {
     return <p>Loading…</p>;
   }
 
+  const decided = isDecided(invoice.status);
+  const mayDecide = whyNoDecision(me, invoice) === null;
+  const you = (username: string) => (username === me.username ? `${username} (you)` : username);
+
   return (
     <>
-      <p>
-        <a href={links.invoices}>← All invoices</a>
-      </p>
-      <div className="toolbar">
-        <h1>Invoice {invoice.number ?? '(no number)'}</h1>
-        <StatusBadge status={invoice.status} />
+      <div className="page-head">
+        <div>
+          <h1>{invoice.sellerName ?? '(no seller name)'}</h1>
+          <p className="sub">Invoice {invoice.number ?? '(no number)'}</p>
+        </div>
+        <div className="grand-total">
+          <p className="sub">Total with VAT</p>
+          <p className="big">{money(invoice.grossTotal, invoice.currency)}</p>
+        </div>
       </div>
       {invoice.source === 'AI_CONFIRMED' && (
         <p className="note">
-          <span className="badge badge-ai">Read by AI</span> These values were read from a plain PDF by AI and
-          checked and confirmed by {text(invoice.uploadedBy)}. Compare them with the PDF before you approve.{' '}
+          <strong>Read by AI.</strong> These values were read from a plain PDF by AI and checked and confirmed by{' '}
+          {text(invoice.uploadedBy)}. Compare them with the PDF before you approve.{' '}
           <a href={api.invoiceFileUrl(invoice.id)} target="_blank" rel="noopener noreferrer">
             Open the PDF
           </a>
         </p>
       )}
 
-      <dl className="facts">
-        <dt>Seller</dt>
-        <dd>{text(invoice.sellerName)}</dd>
-        <dt>Buyer</dt>
-        <dd>{text(invoice.buyerName)}</dd>
-        <dt>Issue date</dt>
-        <dd>{text(invoice.issueDate)}</dd>
-        <dt>Due date</dt>
-        <dd>{text(invoice.dueDate)}</dd>
-        <dt>Total without VAT</dt>
-        <dd>{money(invoice.netTotal, invoice.currency)}</dd>
-        <dt>VAT</dt>
-        <dd>{money(invoice.vatTotal, invoice.currency)}</dd>
-        <dt>Total with VAT</dt>
-        <dd>{money(invoice.grossTotal, invoice.currency)}</dd>
-        <dt>Uploaded</dt>
-        <dd>
-          {dateTime(invoice.uploadedAt)} by {text(invoice.uploadedBy)}
-        </dd>
-        <dt>Original file</dt>
-        <dd>
+      <div className="halves">
+        <ChecksPanel findings={invoice.findings} currency={invoice.currency}>
+          {demo ? (
+            <ExampleExplanation findings={invoice.findings} />
+          ) : (
+            invoice.findings.length > 0 && <ExplanationPanel invoiceId={invoice.id} aiEnabled={aiEnabled} />
+          )}
+        </ChecksPanel>
+
+        <section className="half person-half" aria-label="Decision">
+          <h2>{mayDecide ? 'You decide' : decided ? 'A person decided' : 'A person decides'}</h2>
+          <p className="sub">The app never approves an invoice by itself.</p>
+          <DecisionPanel me={me} invoice={invoice} onDecided={load} demo={demo} />
+
+          <div className="people">
+            <h3>Two people for every invoice</h3>
+            <Person name={invoice.uploadedBy} title={invoice.uploadedBy ? you(invoice.uploadedBy) : 'Unknown'}>
+              {demo ? 'Created' : 'Uploaded'} it on {dateTime(invoice.uploadedAt)}
+            </Person>
+            {decided && invoice.decidedBy ? (
+              <Person name={invoice.decidedBy} title={you(invoice.decidedBy)}>
+                {invoice.status === 'APPROVED' ? 'Approved' : 'Rejected'} it on {dateTime(invoice.decidedAt)}
+                {invoice.decisionComment && <>: “{invoice.decisionComment}”</>}
+              </Person>
+            ) : (
+              <Person name={mayDecide ? me.username : null} open title={mayDecide ? you(me.username) : 'An approver'}>
+                Decision is still open
+              </Person>
+            )}
+          </div>
+        </section>
+      </div>
+
+      <dl className="panel facts">
+        <Fact name="Issue date">{date(invoice.issueDate)}</Fact>
+        <Fact name="Due date">{date(invoice.dueDate)}</Fact>
+        <Fact name="Without VAT">{money(invoice.netTotal, invoice.currency)}</Fact>
+        <Fact name="VAT">{money(invoice.vatTotal, invoice.currency)}</Fact>
+        <Fact name="Buyer">{text(invoice.buyerName)}</Fact>
+        <Fact name="Original file">
           <a href={api.invoiceFileUrl(invoice.id)} target="_blank" rel="noopener noreferrer">
             {invoice.source === 'XML' ? 'Download the XML' : 'Open the PDF'}
           </a>
-        </dd>
-        {invoice.decidedBy && (
-          <>
-            <dt>Decided</dt>
-            <dd>
-              {dateTime(invoice.decidedAt)} by {invoice.decidedBy}
-              {invoice.decisionComment && <>: “{invoice.decisionComment}”</>}
-            </dd>
-          </>
-        )}
+        </Fact>
       </dl>
-
-      <section className="panel" aria-label="Problems">
-        <h2>Problems found</h2>
-        {invoice.findings.length === 0 ? (
-          <p>No problems found.</p>
-        ) : (
-          <ul className="findings">
-            {invoice.findings.map((finding, index) => (
-              <li key={index} className={finding.severity.toLowerCase()}>
-                <code>{finding.code}</code> {finding.message}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      {invoice.findings.length > 0 && <ExplanationPanel invoiceId={invoice.id} aiEnabled={aiEnabled} />}
-
-      <DecisionPanel me={me} invoice={invoice} onDecided={load} demo={demo} />
 
       <section className="panel" aria-label="History">
         <h2>History</h2>
@@ -132,5 +132,14 @@ export function InvoiceDetailPage({ me, id, aiEnabled, demo = null }: Props) {
         </ol>
       </section>
     </>
+  );
+}
+
+function Fact({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <div>
+      <dt>{name}</dt>
+      <dd>{children}</dd>
+    </div>
   );
 }

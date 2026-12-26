@@ -7,6 +7,20 @@ import type { DataLine, DataTotals, DataVat, Draft, InvoiceData, Me } from '../t
 const EMPTY_LINE: DataLine = { id: '', itemName: '', quantity: '', unitPrice: '', netAmount: '' };
 const EMPTY_VAT: DataVat = { category: 'S', rate: '', taxableAmount: '', taxAmount: '' };
 
+const LINE_LABELS: Record<keyof DataLine, string> = {
+  id: 'No.',
+  itemName: 'Item',
+  quantity: 'Quantity',
+  unitPrice: 'Unit price',
+  netAmount: 'Amount',
+};
+const VAT_LABELS: Record<keyof DataVat, string> = {
+  category: 'Category',
+  rate: 'Rate %',
+  taxableAmount: 'Taxable amount',
+  taxAmount: 'VAT amount',
+};
+
 const HEADER_FIELDS: { key: keyof InvoiceData; label: string; hint?: string }[] = [
   { key: 'number', label: 'Invoice number' },
   { key: 'issueDate', label: 'Issue date', hint: 'YYYY-MM-DD' },
@@ -102,10 +116,8 @@ export function DraftPage({ me, id }: { me: Me; id: string }) {
 
   return (
     <>
-      <div className="toolbar">
-        <h1>Check what the AI read</h1>
-        <span className="badge badge-ai">Read by AI</span>
-      </div>
+      <h1>Check what the AI read</h1>
+      <p className="sub">These values were read by AI and can be wrong.</p>
 
       {draft.status === 'CONFIRMED' && (
         <p className="note">
@@ -152,23 +164,25 @@ export function DraftPage({ me, id }: { me: Me; id: string }) {
               ))}
             </div>
 
-            <h3>Lines</h3>
-            <table className="edit-table">
-              <thead>
-                <tr>
-                  <th>No.</th>
-                  <th>Item</th>
-                  <th>Quantity</th>
-                  <th>Unit price</th>
-                  <th>Amount</th>
-                  <th />
+            <h2 className="part">Lines</h2>
+            <table className="stack edit-table" role="table">
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th role="columnheader">No.</th>
+                  <th role="columnheader">Item</th>
+                  <th role="columnheader">Quantity</th>
+                  <th role="columnheader">Unit price</th>
+                  <th role="columnheader">Amount</th>
+                  <th role="columnheader">
+                    <span className="sr-only">Action</span>
+                  </th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody role="rowgroup">
                 {data.lines.map((line, index) => (
-                  <tr key={index}>
+                  <tr role="row" key={index}>
                     {(['id', 'itemName', 'quantity', 'unitPrice', 'netAmount'] as const).map((key) => (
-                      <td key={key}>
+                      <td key={key} role="cell" data-label={LINE_LABELS[key]}>
                         <input
                           aria-label={`Line ${index + 1} ${key}`}
                           value={line[key]}
@@ -176,7 +190,7 @@ export function DraftPage({ me, id }: { me: Me; id: string }) {
                         />
                       </td>
                     ))}
-                    <td>
+                    <td role="cell">
                       <button
                         type="button"
                         className="small"
@@ -193,22 +207,24 @@ export function DraftPage({ me, id }: { me: Me; id: string }) {
               Add line
             </button>
 
-            <h3>VAT</h3>
-            <table className="edit-table">
-              <thead>
-                <tr>
-                  <th>Category</th>
-                  <th>Rate %</th>
-                  <th>Taxable amount</th>
-                  <th>VAT amount</th>
-                  <th />
+            <h2 className="part">VAT</h2>
+            <table className="stack edit-table" role="table">
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th role="columnheader">Category</th>
+                  <th role="columnheader">Rate %</th>
+                  <th role="columnheader">Taxable amount</th>
+                  <th role="columnheader">VAT amount</th>
+                  <th role="columnheader">
+                    <span className="sr-only">Action</span>
+                  </th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody role="rowgroup">
                 {data.vatBreakdown.map((vat, index) => (
-                  <tr key={index}>
+                  <tr role="row" key={index}>
                     {(['category', 'rate', 'taxableAmount', 'taxAmount'] as const).map((key) => (
-                      <td key={key}>
+                      <td key={key} role="cell" data-label={VAT_LABELS[key]}>
                         <input
                           aria-label={`VAT row ${index + 1} ${key}`}
                           value={vat[key]}
@@ -216,7 +232,7 @@ export function DraftPage({ me, id }: { me: Me; id: string }) {
                         />
                       </td>
                     ))}
-                    <td>
+                    <td role="cell">
                       <button
                         type="button"
                         className="small"
@@ -237,7 +253,7 @@ export function DraftPage({ me, id }: { me: Me; id: string }) {
               Add VAT rate
             </button>
 
-            <h3>Totals</h3>
+            <h2 className="part">Totals</h2>
             <div className="field-grid">
               {TOTAL_FIELDS.map((field) => (
                 <label key={field.key}>
@@ -257,13 +273,17 @@ export function DraftPage({ me, id }: { me: Me; id: string }) {
             </p>
           )}
           {editable && (
-            <div className="actions">
-              <button type="button" className="approve" disabled={busy} onClick={confirm}>
-                Confirm and check
-              </button>
-              <button type="button" className="reject" disabled={busy} onClick={discard}>
-                Discard
-              </button>
+            <div className="draft-decision person-half">
+              <h2>You decide</h2>
+              <p className="sub">Nothing becomes an invoice before you confirm it.</p>
+              <div className="actions">
+                <button type="button" disabled={busy} onClick={confirm}>
+                  Confirm and check
+                </button>
+                <button type="button" className="secondary" disabled={busy} onClick={discard}>
+                  Discard
+                </button>
+              </div>
             </div>
           )}
           <p className="hint">

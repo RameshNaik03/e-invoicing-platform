@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { api, onUnauthorized } from './api';
 import { AdminPage } from './pages/AdminPage';
 import { DraftPage } from './pages/DraftPage';
@@ -78,16 +78,28 @@ export function App() {
     <>
       {demo && <DemoBanner />}
       <header className="top">
-        <nav aria-label="Main">
-          <a href={links.invoices}>Invoices</a>
-          {has('UPLOADER') && <a href={links.upload}>{demo ? 'Sample invoices' : 'Upload'}</a>}
-          {has('ADMIN') && <a href={links.admin}>Admin</a>}
+        <a className="brand" href={links.invoices}>
+          E-invoicing platform
+        </a>
+        {/* On a phone, a menu with only "Invoices" is left out: the name of the app leads there too. */}
+        <nav aria-label="Main" className={has('UPLOADER') || has('ADMIN') ? undefined : 'single'}>
+          <NavLink href={links.invoices} current={route.page === 'invoices' || route.page === 'invoice'}>
+            Invoices
+          </NavLink>
+          {has('UPLOADER') && (
+            <NavLink href={links.upload} current={route.page === 'upload' || route.page === 'draft'}>
+              {demo ? 'Sample invoices' : 'Upload'}
+            </NavLink>
+          )}
+          {has('ADMIN') && (
+            <NavLink href={links.admin} current={route.page === 'admin'}>
+              Admin
+            </NavLink>
+          )}
         </nav>
         <div className="who">
-          <span>
-            {me.username} <span className="hint">({me.roles.join(', ')})</span>
-          </span>
-          <button type="button" className="small" onClick={logout}>
+          <span className="username">{me.username}</span>
+          <button type="button" className="plain" onClick={logout}>
             Log out
           </button>
         </div>
@@ -96,6 +108,14 @@ export function App() {
         <Page me={me} route={route} aiEnabled={aiEnabled} demo={demo} />
       </main>
     </>
+  );
+}
+
+function NavLink({ href, current, children }: { href: string; current: boolean; children: ReactNode }) {
+  return (
+    <a href={href} aria-current={current ? 'page' : undefined}>
+      {children}
+    </a>
   );
 }
 

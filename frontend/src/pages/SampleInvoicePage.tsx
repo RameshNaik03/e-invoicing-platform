@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api, ApiError } from '../api';
+import { ChecksPreview } from '../components/ChecksPanel';
 import { links, navigate } from '../router';
 import type { SampleKind } from '../types';
 
@@ -30,27 +31,28 @@ export function SampleInvoicePage() {
   return (
     <>
       <h1>Create a sample invoice</h1>
-      <section className="panel" aria-label="Sample invoices">
-        <p className="hint">
-          Files cannot be uploaded in this demo. Each button creates a new invented invoice, which is read, checked and
-          saved like an uploaded file.
-        </p>
-        <ul className="demo-users">
-          {SAMPLES.map(({ kind, label, description }) => (
-            <li key={kind}>
-              <button type="button" disabled={busy} onClick={() => create(kind)}>
-                {label}
-              </button>{' '}
-              {description}
-            </li>
-          ))}
-        </ul>
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
-      </section>
+      <div className="halves">
+        <section className="half person-half" aria-label="Sample invoices">
+          <h2>You choose</h2>
+          <p className="sub">Files cannot be uploaded in this demo. Each button creates a new invented invoice.</p>
+          <ul className="samples">
+            {SAMPLES.map(({ kind, label, description }) => (
+              <li key={kind}>
+                <button type="button" disabled={busy} onClick={() => create(kind)}>
+                  {label}
+                </button>
+                <span>{description}</span>
+              </li>
+            ))}
+          </ul>
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+        </section>
+        <ChecksPreview>Each sample is read, checked and saved like a real file.</ChecksPreview>
+      </div>
     </>
   );
 }
