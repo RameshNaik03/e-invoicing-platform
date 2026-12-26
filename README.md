@@ -430,7 +430,9 @@ To add a format, write a class that implements `InvoiceParser` and add it in `In
   quiet time waits about a minute.
 - Users cannot change their own password yet, and a disabled user cannot be enabled again through the API.
 - Invoices uploaded before phase 3 have no uploader, so the four-eyes rule cannot apply to them.
-- The samples are simplified and use invented companies.
+- The samples use invented companies. `valid.xml`, `valid-cii.xml` and the XML inside `valid-zugferd.pdf` pass the
+  official KoSIT validator (1.6.3, XRechnung 3.0.2 configuration of 2026-08-31). The other samples are simplified and
+  have mistakes on purpose.
 
 ## Roadmap
 
