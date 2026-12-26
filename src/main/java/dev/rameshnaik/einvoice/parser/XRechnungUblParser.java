@@ -41,6 +41,7 @@ public class XRechnungUblParser implements InvoiceParser {
         Element buyer = path(root, "AccountingCustomerParty", "Party");
 
         return new Invoice(
+                text(root, "CustomizationID"),
                 text(root, "ID"),
                 date(root, "IssueDate"),
                 date(root, "DueDate"),

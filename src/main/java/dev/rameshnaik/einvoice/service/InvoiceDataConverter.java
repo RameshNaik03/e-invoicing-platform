@@ -65,7 +65,8 @@ public final class InvoiceDataConverter {
                 amount(t.gross(), "Total with VAT"), orZero(amount(t.prepaid(), "Already paid")), BigDecimal.ZERO,
                 amount(t.amountDue(), "Amount due"));
 
-        return new Invoice(text(data.number(), "Invoice number"), date(data.issueDate(), "Issue date"),
+        // A plain PDF names no standard, so there is no specification identifier.
+        return new Invoice(null, text(data.number(), "Invoice number"), date(data.issueDate(), "Issue date"),
                 date(data.dueDate(), "Due date"), text(data.paymentTerms(), "Payment terms"), currency,
                 text(data.buyerReference(), "Buyer reference"), text(data.sellerName(), "Seller"),
                 text(data.sellerTaxId(), "Seller VAT ID"), text(data.buyerName(), "Buyer"), invoiceLines, vatBreakdown,

@@ -9,6 +9,7 @@ import dev.rameshnaik.einvoice.ai.InvoiceData;
 import dev.rameshnaik.einvoice.domain.ActionRefusedException;
 import dev.rameshnaik.einvoice.domain.Finding;
 import dev.rameshnaik.einvoice.domain.Invoice;
+import dev.rameshnaik.einvoice.domain.InvoiceSource;
 import dev.rameshnaik.einvoice.validation.InvoiceValidator;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -28,14 +29,14 @@ class InvoiceDataConverterTest {
         assertEquals(new BigDecimal("142.80"), invoice.totals().gross());
         assertEquals(BigDecimal.ZERO, invoice.totals().allowances(), "an empty discount means none");
         assertEquals(BigDecimal.ONE, invoice.lines().get(0).baseQuantity());
-        assertEquals(List.of(), InvoiceValidator.withDefaultRules().validate(invoice));
+        assertEquals(List.of(), InvoiceValidator.withDefaultRules().validate(invoice, InvoiceSource.AI_CONFIRMED));
     }
 
     @Test
     void neverFixesAWrongValueSoTheRulesStillFindIt() {
         InvoiceData wrong = withTotals(new InvoiceData.Totals("120.00", "", "", "120.00", "22.80", "150.00", "", "150.00"));
 
-        List<Finding> findings = InvoiceValidator.withDefaultRules().validate(InvoiceDataConverter.toInvoice(wrong));
+        List<Finding> findings = InvoiceValidator.withDefaultRules().validate(InvoiceDataConverter.toInvoice(wrong), InvoiceSource.AI_CONFIRMED);
 
         assertEquals("BR-CO-15", findings.get(0).code());
     }
@@ -46,7 +47,7 @@ class InvoiceDataConverterTest {
                 READ.currency(), READ.buyerReference(), READ.sellerName(), READ.sellerTaxId(), READ.buyerName(),
                 READ.lines(), List.of(new InvoiceData.Vat("S", "", "120.00", "22.80")), READ.totals(), READ.notes());
 
-        List<Finding> findings = InvoiceValidator.withDefaultRules().validate(InvoiceDataConverter.toInvoice(noRate));
+        List<Finding> findings = InvoiceValidator.withDefaultRules().validate(InvoiceDataConverter.toInvoice(noRate), InvoiceSource.AI_CONFIRMED);
 
         assertEquals(List.of("VAT-02"), findings.stream().map(Finding::code).toList());
         assertEquals("A VAT breakdown entry has no rate.", findings.get(0).message());

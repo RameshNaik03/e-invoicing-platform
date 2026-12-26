@@ -58,7 +58,7 @@ public class InvoiceService {
      */
     StoredInvoice checkAndSave(Invoice invoice, byte[] file, String uploader, InvoiceSource source,
                                String auditNote) {
-        List<Finding> findings = new ArrayList<>(validator.validate(invoice));
+        List<Finding> findings = new ArrayList<>(validator.validate(invoice, source));
         if (repository.existsFromSameSeller(invoice)) {
             findings.add(Finding.error("DUP-01",
                     "This seller already sent an invoice with number " + invoice.number() + "."));

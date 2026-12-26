@@ -389,6 +389,10 @@ To add a format, write a class that implements `InvoiceParser` and add it in `In
 
 - The rules are a selection from EN 16931 and XRechnung, not a full official validation. Codes that start
   with `LINE`, `VAT`, `DATE` or `DUP` are this project's own.
+- The specification identifier of the file (UBL `CustomizationID`, CII `GuidelineSpecifiedDocumentContextParameter`)
+  decides which rules apply. The buyer reference (`BR-DE-15`) is required only if the identifier contains
+  "xrechnung", so Factur-X invoices do not need one. A file without an identifier gets `BR-01` instead. Values
+  confirmed from a plain PDF have no identifier, so neither rule applies to them.
 - Files are not checked against the official XSD schemas or Schematron rules.
 - VAT and line amounts may differ by one cent because of rounding.
 - Credit notes (type code 381) are rejected in both formats. UBL `CreditNote` documents are rejected as unknown.
