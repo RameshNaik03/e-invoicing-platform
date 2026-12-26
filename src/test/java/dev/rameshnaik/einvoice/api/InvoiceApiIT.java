@@ -5,13 +5,23 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.rameshnaik.einvoice.Samples;
+import dev.rameshnaik.einvoice.domain.Finding;
+import dev.rameshnaik.einvoice.persistence.InvoiceRepository;
+import dev.rameshnaik.einvoice.persistence.StoredInvoice;
+import java.lang.reflect.Proxy;
 import java.net.http.HttpResponse;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DelegatingDataSource;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 /**
@@ -52,6 +62,63 @@ class InvoiceApiIT {
         String location = created.headers().firstValue("Location").orElseThrow();
         assertTrue(get(location).body().contains("RE-2026-001"));
         assertTrue(get("/api/invoices").body().contains("RE-2026-001"));
+    }
+
+    @Test
+    void theAmountsOfAProblemAreSavedAndShownInTheListToo() throws Exception {
+        String location = upload("wrong-vat.xml").headers().firstValue("Location").orElseThrow();
+
+        for (String body : List.of(get(location).body(), get("/api/invoices").body())) {
+            assertTrue(body.contains("\"code\":\"BR-CO-17\""), body);
+            assertTrue(body.contains("\"expected\":190.00,\"actual\":150.00"), body);
+        }
+    }
+
+    @Test
+    void anOldFindingWithoutAmountsKeepsOnlyItsMessage() throws Exception {
+        String location = upload("wrong-vat.xml").headers().firstValue("Location").orElseThrow();
+        jdbc.update("UPDATE finding SET expected_amount = NULL, actual_amount = NULL"); // As saved before V4.
+
+        String body = get(location).body();
+
+        assertTrue(body.contains("VAT at 19% should be 190.00, but the invoice says 150.00."), body);
+        assertTrue(body.contains("\"expected\":null,\"actual\":null"), body);
+    }
+
+    @Test
+    void theListNeedsTwoQueriesHoweverManyInvoicesThereAre() throws Exception {
+        upload("wrong-vat.xml");
+        assertEquals(2, queriesForTheList(1));
+
+        upload("missing-fields.xml");
+        upload("valid.xml");
+        upload("same-number.xml");
+        assertEquals(2, queriesForTheList(4));
+
+        List<StoredInvoice> latest = new InvoiceRepository(jdbc).findLatest();
+        assertEquals(List.of("DUP-01", "", "BR-02 BR-DE-15 BR-CO-25", "BR-CO-17"), latest.stream()
+                .map(invoice -> String.join(" ", invoice.findings().stream().map(Finding::code).toList())).toList(),
+                "every invoice has its own findings, in order");
+    }
+
+    /** Counts the SQL statements the repository really sends. */
+    private int queriesForTheList(int invoices) {
+        AtomicInteger statements = new AtomicInteger();
+        DataSource counting = new DelegatingDataSource(jdbc.getDataSource()) {
+            @Override
+            public Connection getConnection() throws SQLException {
+                Connection real = super.getConnection();
+                return (Connection) Proxy.newProxyInstance(getClass().getClassLoader(),
+                        new Class<?>[] {Connection.class}, (proxy, method, args) -> {
+                            if (method.getName().equals("prepareStatement") || method.getName().equals("createStatement")) {
+                                statements.incrementAndGet();
+                            }
+                            return method.invoke(real, args);
+                        });
+            }
+        };
+        assertEquals(invoices, new InvoiceRepository(new JdbcTemplate(counting)).findLatest().size());
+        return statements.get();
     }
 
     @Test

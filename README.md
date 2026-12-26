@@ -172,7 +172,7 @@ passwords for one username within 15 minutes, every login with that username get
 |---|---|---|
 | `POST /api/invoices` with form field `file` | UPLOADER | 201 saved, 400 unreadable file, 409 same file uploaded before |
 | `POST /api/demo/invoices` with `{"kind": "CORRECT"}`, `"WRONG_VAT"` or `"MISSING_FIELDS"` | `demo-uploader` | Only on a demo server: 201 a new sample invoice, 429 with `Retry-After` when the hourly limit is reached. 404 everywhere else |
-| `GET /api/invoices` | any user | The newest 100 invoices |
+| `GET /api/invoices` | any user | The newest 100 invoices with their problems. A problem found by comparing two amounts also has `expected` and `actual` |
 | `GET /api/invoices/{id}` | any user | One invoice with its problems, or 404 |
 | `POST /api/invoices/{id}/approve`, optional body `{"comment": "..."}` | APPROVER | 200, 400 comment missing, 403 own upload, 404, 409 already decided |
 | `POST /api/invoices/{id}/reject`, body `{"reason": "..."}` | APPROVER | same as approve |

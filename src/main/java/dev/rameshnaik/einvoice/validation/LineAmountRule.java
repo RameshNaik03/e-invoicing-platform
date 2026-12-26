@@ -29,7 +29,8 @@ class LineAmountRule implements InvoiceRule {
                     .subtract(line.allowances()).add(line.charges()));
             if (!Amounts.withinOneCent(expected, line.netAmount())) {
                 findings.add(Finding.error("LINE-03", "Line " + line.id() + " should be "
-                        + expected.toPlainString() + ", but the invoice says " + line.netAmount().toPlainString() + "."));
+                        + expected.toPlainString() + ", but the invoice says " + line.netAmount().toPlainString() + ".",
+                        expected, line.netAmount()));
             }
         }
         return findings;

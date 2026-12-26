@@ -12,6 +12,7 @@ import dev.rameshnaik.einvoice.domain.InvoiceStatus;
 import dev.rameshnaik.einvoice.parser.CiiInvoiceParser;
 import dev.rameshnaik.einvoice.parser.InvoiceReader;
 import dev.rameshnaik.einvoice.parser.XRechnungUblParser;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
@@ -33,7 +34,7 @@ class InvoiceValidatorTest {
     void explainsWrongVat() {
         List<Finding> findings = check(Samples.bytes("wrong-vat.xml"));
         assertEquals(List.of(Finding.error("BR-CO-17",
-                "VAT at 19% should be 190.00, but the invoice says 150.00.")), findings);
+                "VAT at 19% should be 190.00, but the invoice says 150.00.", new BigDecimal("190.00"), new BigDecimal("150.00"))), findings);
         assertEquals(InvoiceStatus.NEEDS_REVIEW, InvoiceStatus.from(findings));
     }
 
@@ -97,6 +98,34 @@ class InvoiceValidatorTest {
     @Test
     void validZugferdPdfHasNoFindings() {
         assertEquals(List.of(), validator.validate(InvoiceReader.withDefaultParsers().read(Samples.bytes("valid-zugferd.pdf"))));
+    }
+
+    @Test
+    void everyRuleThatComparesAmountsReportsBothOfThem() {
+        assertEquals(List.of("LINE-03 960.00 1000.00"), amounts(">250.00<", ">240.00<"));
+        assertEquals(List.of("BR-CO-17 190.00 150.00"), amounts(Samples.bytes("wrong-vat.xml")));
+        assertEquals(List.of("BR-CO-14 190.00 191.00", "BR-CO-15 1191.00 1190.00"),
+                amounts("<cac:TaxTotal>\n    <cbc:TaxAmount currencyID=\"EUR\">190.00",
+                        "<cac:TaxTotal>\n    <cbc:TaxAmount currencyID=\"EUR\">191.00"));
+        assertEquals(List.of("BR-CO-10 1000.00 990.00", "BR-CO-13 990.00 1000.00"),
+                amounts("<cac:LegalMonetaryTotal>\n    <cbc:LineExtensionAmount currencyID=\"EUR\">1000.00",
+                        "<cac:LegalMonetaryTotal>\n    <cbc:LineExtensionAmount currencyID=\"EUR\">990.00"));
+        assertEquals(List.of("BR-CO-16 1190.00 1100.00"),
+                amounts("<cbc:PayableAmount currencyID=\"EUR\">1190.00", "<cbc:PayableAmount currencyID=\"EUR\">1100.00"));
+    }
+
+    @Test
+    void otherProblemsHaveNoAmounts() {
+        assertEquals(List.of("BR-02 null null", "BR-DE-15 null null", "BR-CO-25 null null"),
+                amounts(Samples.bytes("missing-fields.xml")));
+    }
+
+    private List<String> amounts(String oldText, String newText) {
+        return amounts(Samples.validWith(oldText, newText));
+    }
+
+    private List<String> amounts(byte[] file) {
+        return check(file).stream().map(f -> f.code() + " " + f.expected() + " " + f.actual()).toList();
     }
 
     // --- BR-01 and BR-DE-15: which standard does the file follow? ---

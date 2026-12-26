@@ -17,6 +17,9 @@ export interface Finding {
   code: string;
   severity: 'ERROR' | 'WARNING';
   message: string;
+  /** What the amount should be and what the invoice says. Null when no two amounts were compared. */
+  expected: number | null;
+  actual: number | null;
 }
 
 /** Mirrors StoredInvoice.java. Money arrives as JSON numbers. */
