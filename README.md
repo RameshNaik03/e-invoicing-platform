@@ -1,5 +1,9 @@
 # E-invoicing platform
 
+This app checks German e-invoices for mistakes, and a person then approves or rejects each one.
+
+![An invoice with wrong VAT: the green half shows what the app checked, the yellow half is where a person decides](docs/invoice.png)
+
 A Java backend that reads German e-invoices (XRechnung in UBL or CII format, and ZUGFeRD / Factur-X PDFs),
 checks the calculations, finds duplicates and stores the result. Logged-in users with the right role then approve
 or reject each invoice, and every step is written to an audit log. A React screen in `frontend/` does all of this
