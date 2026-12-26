@@ -30,9 +30,11 @@ app:
     model: ${AI_MODEL:claude-opus-5-6}
   demo:
     # A public demo: a banner on every page, and demo-uploader / demo-approver with this password, which
-    # the login page shows. AI help must stay off.
+    # the login page shows. AI help must stay off, and the database may hold only demo invoices.
     enabled: ${DEMO_MODE:false}
     password: ${DEMO_PASSWORD:}
+    # Sample invoices per hour, for all visitors together.
+    samples-per-hour: ${DEMO_SAMPLES_PER_HOUR:60}
   bootstrap-admin:
     # Creates the first admin when there are no users yet. Leave empty afterwards.
     username: ${BOOTSTRAP_ADMIN_USERNAME:}

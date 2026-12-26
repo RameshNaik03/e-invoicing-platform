@@ -98,6 +98,25 @@ public class InvoiceRepository {
                 rs.getString("decision_comment"), InvoiceSource.valueOf(rs.getString("source")));
     }
 
+    /** Invoices of other users, and old ones without an uploader. */
+    public int countNotUploadedBy(String username) {
+        Integer count = jdbc.queryForObject("SELECT count(*) FROM invoice WHERE uploaded_by IS DISTINCT FROM ?",
+                Integer.class, username);
+        return count == null ? 0 : count;
+    }
+
+    /** When the n-th newest invoice of this user was uploaded, or empty if there are fewer than n. */
+    public Optional<Instant> nthNewestUploadBy(String username, int n) {
+        return jdbc.query("SELECT uploaded_at FROM invoice WHERE uploaded_by = ? ORDER BY uploaded_at DESC "
+                        + "LIMIT 1 OFFSET ?", (rs, row) -> instant(rs, "uploaded_at"), username, n - 1)
+                .stream().findFirst();
+    }
+
+    /** Until the transaction ends, no other transaction gets past this line. */
+    public void lockDemoSamples() {
+        jdbc.query("SELECT pg_advisory_xact_lock(hashtext('demo-samples'))", rs -> { });
+    }
+
     /** True if this exact file is already stored as an invoice. */
     public boolean existsWithFile(String sha256) {
         Integer count = jdbc.queryForObject("SELECT count(*) FROM invoice WHERE file_sha256 = ?", Integer.class, sha256);

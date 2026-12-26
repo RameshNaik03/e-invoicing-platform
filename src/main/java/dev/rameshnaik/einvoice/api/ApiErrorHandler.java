@@ -4,6 +4,7 @@ import dev.rameshnaik.einvoice.ai.AiUnavailableException;
 import dev.rameshnaik.einvoice.domain.ActionRefusedException;
 import dev.rameshnaik.einvoice.parser.InvalidInvoiceFileException;
 import dev.rameshnaik.einvoice.parser.PdfWithoutInvoiceDataException;
+import dev.rameshnaik.einvoice.service.DemoLimitException;
 import dev.rameshnaik.einvoice.service.FileAlreadyUploadedException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -37,6 +38,13 @@ public class ApiErrorHandler {
     @ExceptionHandler(AiUnavailableException.class)
     public ResponseEntity<ApiError> aiUnavailable(AiUnavailableException e) {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(new ApiError(e.getMessage()));
+    }
+
+    @ExceptionHandler(DemoLimitException.class)
+    public ResponseEntity<ApiError> demoLimit(DemoLimitException e) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header("Retry-After", Long.toString(e.retryAfter().toSeconds() + 1))
+                .body(new ApiError(e.getMessage()));
     }
 
     @ExceptionHandler(ActionRefusedException.class)

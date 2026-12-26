@@ -8,7 +8,7 @@ import { LoginPage } from './LoginPage';
 
 const DEMO = {
   demo: true,
-  users: { 'demo-uploader': 'uploads invoices', 'demo-approver': 'approves or rejects them' },
+  users: { 'demo-uploader': 'creates sample invoices', 'demo-approver': 'approves or rejects them' },
   password: 'demo-password-2026',
 };
 
@@ -68,7 +68,7 @@ describe('the demo banner', () => {
     );
     render(<App />);
 
-    expect((await screen.findByRole('status')).textContent).toContain('Demo: do not upload real invoices.');
+    expect((await screen.findByRole('status')).textContent).toContain('Demo with invented invoices. All visitors share the same data');
     expect(await screen.findByRole('region', { name: 'Demo logins' })).toBeTruthy();
   });
 });

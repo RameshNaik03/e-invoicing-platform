@@ -1,16 +1,18 @@
 import { useState } from 'react';
 import { api, ApiError } from '../api';
 import { commentProblem, type Decision, MAX_COMMENT_LENGTH, whyNoDecision } from '../rules';
-import type { Invoice, Me } from '../types';
+import type { DemoInfo, Invoice, Me } from '../types';
 
 interface Props {
   me: Me;
   invoice: Invoice;
   onDecided: (invoice: Invoice) => void;
+  /** On a demo server, a fixed list replaces the free text. */
+  demo?: DemoInfo | null;
 }
 
 /** Approve or reject. Explains the rules up front; the server still checks every one of them. */
-export function DecisionPanel({ me, invoice, onDecided }: Props) {
+export function DecisionPanel({ me, invoice, onDecided, demo = null }: Props) {
   const [comment, setComment] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -55,13 +57,29 @@ export function DecisionPanel({ me, invoice, onDecided }: Props) {
           : 'A comment is optional when approving. Rejecting needs a reason.'}
       </p>
       <label htmlFor="decision-comment">Comment or reason</label>
-      <textarea
-        id="decision-comment"
-        value={comment}
-        maxLength={MAX_COMMENT_LENGTH}
-        rows={3}
-        onChange={(event) => setComment(event.target.value)}
-      />
+      {demo ? (
+        <select id="decision-comment" value={comment} onChange={(event) => setComment(event.target.value)}>
+          <option value="">No comment</option>
+          <optgroup label="To approve">
+            {demo.approveComments?.map((text) => (
+              <option key={text}>{text}</option>
+            ))}
+          </optgroup>
+          <optgroup label="To reject">
+            {demo.rejectReasons?.map((text) => (
+              <option key={text}>{text}</option>
+            ))}
+          </optgroup>
+        </select>
+      ) : (
+        <textarea
+          id="decision-comment"
+          value={comment}
+          maxLength={MAX_COMMENT_LENGTH}
+          rows={3}
+          onChange={(event) => setComment(event.target.value)}
+        />
+      )}
       {problem && (
         <p className="error" role="alert">
           {problem}

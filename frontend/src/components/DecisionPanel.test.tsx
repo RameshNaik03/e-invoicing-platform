@@ -2,7 +2,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../api';
-import { approver, invoice, uploader } from '../testData';
+import { approver, DEMO, invoice, uploader } from '../testData';
 import { DecisionPanel } from './DecisionPanel';
 
 afterEach(() => {
@@ -55,6 +55,30 @@ describe('DecisionPanel', () => {
 
     expect(reject).toHaveBeenCalledWith('11111111-2222-3333-4444-555555555555', 'Wrong buyer');
     expect(onDecided).toHaveBeenCalledWith(rejected);
+  });
+
+  it('offers only the fixed texts in the demo', async () => {
+    const rejected = invoice({ status: 'REJECTED', decisionComment: 'Wrong VAT amount' });
+    const reject = vi.spyOn(api, 'reject').mockResolvedValue(rejected);
+    render(<DecisionPanel me={approver} invoice={invoice()} onDecided={() => {}} demo={DEMO} />);
+
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'No comment',
+      'Checked with the supplier',
+      'Wrong VAT amount',
+      'Not our order',
+    ]);
+    await userEvent.selectOptions(screen.getByLabelText('Comment or reason'), 'Wrong VAT amount');
+    await userEvent.click(screen.getByRole('button', { name: 'Reject' }));
+
+    expect(reject).toHaveBeenCalledWith('11111111-2222-3333-4444-555555555555', 'Wrong VAT amount');
+  });
+
+  it('keeps the free text outside the demo', () => {
+    render(<DecisionPanel me={approver} invoice={invoice()} onDecided={() => {}} />);
+    expect(screen.getByRole('textbox', { name: 'Comment or reason' })).toBeTruthy();
+    expect(screen.queryByRole('combobox')).toBeNull();
   });
 
   it('shows the server message when someone else decided first', async () => {

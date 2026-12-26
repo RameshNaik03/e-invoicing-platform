@@ -47,10 +47,11 @@ public class AiHelpService {
     private final DraftRepository drafts;
     private final ExplanationRepository explanations;
     private final AuditLog auditLog;
+    private final DemoMode demoMode;
 
     public AiHelpService(ObjectProvider<AiAssistant> assistant, InvoiceReader reader, InvoiceRepository invoices,
                          InvoiceService invoiceService, DraftRepository drafts, ExplanationRepository explanations,
-                         AuditLog auditLog) {
+                         AuditLog auditLog, DemoMode demoMode) {
         this.assistant = assistant.getIfAvailable();
         this.reader = reader;
         this.invoices = invoices;
@@ -58,6 +59,7 @@ public class AiHelpService {
         this.drafts = drafts;
         this.explanations = explanations;
         this.auditLog = auditLog;
+        this.demoMode = demoMode;
     }
 
     public boolean enabled() {
@@ -115,6 +117,7 @@ public class AiHelpService {
      * types, PDFs with invoice XML (upload those normally) and files already stored as invoices.
      */
     public DraftResult createDraft(byte[] file, String actor) {
+        demoMode.refuseFiles();
         if (!InvoiceService.startsWithPdfMarker(file)) {
             throw new ActionRefusedException(Reason.INVALID_INPUT, "Only PDF files can be read with AI.");
         }
@@ -142,7 +145,9 @@ public class AiHelpService {
         return new DraftResult(drafts.find(id).orElseThrow(), false);
     }
 
+    /** Every request about an existing draft comes through here, so the demo refuses all of them. */
     public Draft draft(UUID id) {
+        demoMode.refuseFiles();
         return drafts.find(id).orElseThrow(() -> draftNotFound(id));
     }
 

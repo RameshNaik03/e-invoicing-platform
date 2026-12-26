@@ -44,12 +44,18 @@ export interface Invoice {
 /** Where the data came from. AI_CONFIRMED: read by AI from a plain PDF, then checked by the uploader. */
 export type InvoiceSource = 'XML' | 'PDF_ATTACHMENT' | 'AI_CONFIRMED';
 
-/** GET /api/demo. Users and password only on a public demo server. */
+/** GET /api/demo. Everything but `demo` only on a public demo server. */
 export interface DemoInfo {
   demo: boolean;
   users?: Record<string, string>;
   password?: string;
+  /** The only comments the demo accepts. */
+  approveComments?: string[];
+  rejectReasons?: string[];
 }
+
+/** The sample invoices a visitor of the demo can create. */
+export type SampleKind = 'CORRECT' | 'WRONG_VAT' | 'MISSING_FIELDS';
 
 export interface Settings {
   aiEnabled: boolean;

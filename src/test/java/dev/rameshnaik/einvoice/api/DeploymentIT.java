@@ -74,6 +74,13 @@ class DeploymentIT {
     }
 
     @Test
+    void sampleInvoicesExistOnlyInTheDemo() throws Exception {
+        HttpResponse<String> answer = api.post(ApiClient.UPLOADER, "/api/demo/invoices",
+                "{\"kind\":\"CORRECT\"}");
+        assertEquals(404, answer.statusCode(), answer.body());
+    }
+
+    @Test
     void everyAnswerCarriesAStrictContentSecurityPolicy() throws Exception {
         HttpResponse<String> page = api.getWithoutLogin("/");
         String policy = page.headers().firstValue("Content-Security-Policy").orElseThrow();

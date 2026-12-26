@@ -5,7 +5,7 @@ import { ExplanationPanel } from '../components/ExplanationPanel';
 import { StatusBadge } from '../components/StatusBadge';
 import { dateTime, money, text } from '../format';
 import { links } from '../router';
-import type { AuditEvent, Invoice, Me } from '../types';
+import type { AuditEvent, DemoInfo, Invoice, Me } from '../types';
 
 const ACTION_LABELS: Record<string, string> = {
   INVOICE_UPLOADED: 'Uploaded',
@@ -14,7 +14,14 @@ const ACTION_LABELS: Record<string, string> = {
   INVOICE_EXPLAINED_BY_AI: 'Explained by AI',
 };
 
-export function InvoiceDetailPage({ me, id, aiEnabled }: { me: Me; id: string; aiEnabled: boolean }) {
+interface Props {
+  me: Me;
+  id: string;
+  aiEnabled: boolean;
+  demo?: DemoInfo | null;
+}
+
+export function InvoiceDetailPage({ me, id, aiEnabled, demo = null }: Props) {
   const [invoice, setInvoice] = useState<Invoice | null>(null);
   const [history, setHistory] = useState<AuditEvent[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -110,7 +117,7 @@ export function InvoiceDetailPage({ me, id, aiEnabled }: { me: Me; id: string; a
 
       {invoice.findings.length > 0 && <ExplanationPanel invoiceId={invoice.id} aiEnabled={aiEnabled} />}
 
-      <DecisionPanel me={me} invoice={invoice} onDecided={load} />
+      <DecisionPanel me={me} invoice={invoice} onDecided={load} demo={demo} />
 
       <section className="panel" aria-label="History">
         <h2>History</h2>

@@ -35,18 +35,21 @@ public class InvoiceService {
     private final InvoiceValidator validator;
     private final InvoiceRepository repository;
     private final AuditLog auditLog;
+    private final DemoMode demoMode;
 
     public InvoiceService(InvoiceReader reader, InvoiceValidator validator, InvoiceRepository repository,
-                          AuditLog auditLog) {
+                          AuditLog auditLog, DemoMode demoMode) {
         this.reader = reader;
         this.validator = validator;
         this.repository = repository;
         this.auditLog = auditLog;
+        this.demoMode = demoMode;
     }
 
     /** One transaction: the invoice, its findings and the audit event are saved together, or not at all. */
     @Transactional
     public StoredInvoice upload(byte[] file, String uploader) {
+        demoMode.refuseFiles();
         Invoice invoice = reader.read(file);
         InvoiceSource source = startsWithPdfMarker(file) ? InvoiceSource.PDF_ATTACHMENT : InvoiceSource.XML;
         return checkAndSave(invoice, file, uploader, source, "");
@@ -100,6 +103,7 @@ public class InvoiceService {
         StoredInvoice invoice = repository.findById(id).orElseThrow(() -> invoiceNotFound(id));
         InvoiceStatus decided = ApprovalPolicy.decide(invoice.status(), invoice.uploadedBy(), actor, decision, comment);
         String text = comment == null || comment.isBlank() ? null : comment.strip();
+        demoMode.checkComment(decision, text);
         if (!repository.decide(id, invoice.status(), decided, actor, Instant.now(), text)) {
             throw new ActionRefusedException(Reason.CONFLICT,
                     "Someone else decided on this invoice a moment ago. Reload it to see the decision.");

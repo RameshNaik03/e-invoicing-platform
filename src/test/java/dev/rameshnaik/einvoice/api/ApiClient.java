@@ -113,8 +113,16 @@ final class ApiClient {
         return postAsync(user, path, json).join();
     }
 
+    HttpResponse<String> post(String user, String password, String path, String json) {
+        return postAsync(user, password, path, json).join();
+    }
+
     CompletableFuture<HttpResponse<String>> postAsync(String user, String path, String json) {
-        HttpRequest.Builder builder = as(user, PASSWORD, request(path));
+        return postAsync(user, PASSWORD, path, json);
+    }
+
+    CompletableFuture<HttpResponse<String>> postAsync(String user, String password, String path, String json) {
+        HttpRequest.Builder builder = as(user, password, request(path));
         if (json == null) {
             builder.POST(HttpRequest.BodyPublishers.noBody());
         } else {

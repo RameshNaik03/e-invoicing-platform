@@ -61,7 +61,7 @@ it runs on a server.
 |---|---|---|
 | Login | everyone | Username and password. A wrong one shows "Wrong username or password."; after 5 wrong ones the username waits 15 minutes. On a demo server it also lists the demo logins |
 | Invoices | any user | The newest 100 invoices with a colored status, filter by status |
-| Upload | UPLOADER | Choose an XML or PDF file; you land on the new invoice. With AI help on, a plain PDF gets a "Read with AI" button |
+| Upload | UPLOADER | Choose an XML or PDF file; you land on the new invoice. With AI help on, a plain PDF gets a "Read with AI" button. On a demo server: buttons that create sample invoices instead |
 | Invoice | any user | Amounts, problems found, history, and a link to the original file. Approvers also see Approve / Reject with a comment field and are told up front when a rule stops them (own upload, already decided, comment missing). With AI help on, an invoice with problems has an "Explain with AI" button |
 | Check what the AI read | the UPLOADER who had the PDF read | The PDF next to a form with the values the AI read. Correct them, then Confirm or Discard |
 | Admin | ADMIN | Users (create, disable) and the audit log |
@@ -123,7 +123,7 @@ The image runs as a normal user (not root), listens on `PORT` (default 8080) and
 | `DATABASE_URL` | `postgresql://user:password@host:port/name`, as cloud platforms give it. Or the three below |
 | `DB_URL`, `DB_USER`, `DB_PASSWORD` | `jdbc:postgresql://host:port/name` and the login. They win over `DATABASE_URL` |
 | `BOOTSTRAP_ADMIN_USERNAME`, `BOOTSTRAP_ADMIN_PASSWORD` | The first admin, only while there are no users |
-| `DEMO_MODE`, `DEMO_PASSWORD` | A public demo, see [Live demo](#live-demo) |
+| `DEMO_MODE`, `DEMO_PASSWORD`, `DEMO_SAMPLES_PER_HOUR` | A public demo, see [Live demo](#live-demo) |
 | `AI_ENABLED`, `AI_MODEL`, `ANTHROPIC_API_KEY` | AI help, see [AI help](#ai-help). Off by default |
 | `PORT` | The port inside the container, default 8080 |
 
@@ -163,7 +163,7 @@ passwords for one username within 15 minutes, every login with that username get
 | Request | Who | Answer |
 |---|---|---|
 | `GET /api/health` | everyone | `{"status":"UP"}`, or 503 `{"status":"DOWN"}` when the database does not answer |
-| `GET /api/demo` | everyone | `{"demo":false}`, or on a demo server the demo usernames and their password |
+| `GET /api/demo` | everyone | `{"demo":false}`, or on a demo server the demo usernames, their password and the allowed comments |
 | `GET /api/csrf` | everyone | Sets the `XSRF-TOKEN` cookie. Call it before logging in |
 | `POST /api/login` with `{"username", "password"}` and header `X-XSRF-TOKEN` | everyone | 200 with your username and roles and a session cookie, 401 wrong login, 429 too many wrong logins |
 | `POST /api/logout` with header `X-XSRF-TOKEN` | logged-in browser | 204, the session ends |
@@ -171,6 +171,7 @@ passwords for one username within 15 minutes, every login with that username get
 | Request | Who | Answer |
 |---|---|---|
 | `POST /api/invoices` with form field `file` | UPLOADER | 201 saved, 400 unreadable file, 409 same file uploaded before |
+| `POST /api/demo/invoices` with `{"kind": "CORRECT"}`, `"WRONG_VAT"` or `"MISSING_FIELDS"` | `demo-uploader` | Only on a demo server: 201 a new sample invoice, 429 with `Retry-After` when the hourly limit is reached. 404 everywhere else |
 | `GET /api/invoices` | any user | The newest 100 invoices |
 | `GET /api/invoices/{id}` | any user | One invoice with its problems, or 404 |
 | `POST /api/invoices/{id}/approve`, optional body `{"comment": "..."}` | APPROVER | 200, 400 comment missing, 403 own upload, 404, 409 already decided |
@@ -277,10 +278,20 @@ schema `integration_test`.
 
 With `DEMO_MODE=true` (as in `render.yaml`) the app becomes a public demo:
 
-- A yellow banner on every page: "Demo: do not upload real invoices."
+- A yellow banner on every page says that the invoices are invented and that all visitors share the same data.
+- **No files.** The server refuses uploads and everything about AI drafts (403), for every user. Instead,
+  `demo-uploader` has buttons that create a sample invoice: correct, wrong VAT, or missing fields (no due date and no
+  buyer reference). Each one gets a new number such as `DEMO-20261226-7F3A9C21B4`, so every visitor can click every
+  button. It is an XML file that goes through the normal reader, rules, database and audit log.
+- **No free text.** Comments and rejection reasons come from a short fixed list. The server answers 400 for any other
+  text.
+- **A limit.** 60 sample invoices per hour for all visitors together (`DEMO_SAMPLES_PER_HOUR`). It is counted in the
+  database, so a restart does not reset it.
+- **Its own database.** The app refuses to start with `DEMO_MODE=true` if the database contains any invoice that
+  `demo-uploader` did not create, because every visitor would see it. Start a demo with an empty database.
 - On every start it makes sure `demo-uploader` (UPLOADER) and `demo-approver` (APPROVER) exist, are enabled and have
   `DEMO_PASSWORD`, so changing that variable and redeploying is enough. The login page lists them with a "Use"
-  button. Upload as one, approve as the other.
+  button. Create an invoice as one, approve it as the other.
 - There is no demo admin, because an admin could create and disable users. Your own admin from
   `BOOTSTRAP_ADMIN_*` keeps its private password.
 - The demo users are not throttled: their password is public anyway, so throttling would only let anyone lock them.

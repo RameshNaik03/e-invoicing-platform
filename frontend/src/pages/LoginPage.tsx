@@ -51,8 +51,8 @@ export function LoginPage({ onLoggedIn, demo = null }: { onLoggedIn: (me: Me) =>
         <section className="panel" aria-label="Demo logins">
           <h2>Try it</h2>
           <p className="hint">
-            Upload as one user, then approve as the other: nobody may approve their own upload. The password for both
-            is <code>{demo.password}</code>.
+            Create a sample invoice as one user, then approve it as the other: nobody may approve their own. The password
+            for both is <code>{demo.password}</code>.
           </p>
           <ul className="demo-users">
             {Object.entries(demo.users).map(([name, does]) => (
