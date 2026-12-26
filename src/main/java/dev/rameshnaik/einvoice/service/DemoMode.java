@@ -1,8 +1,12 @@
 package dev.rameshnaik.einvoice.service;
 
+import dev.rameshnaik.einvoice.domain.ActionRefusedException;
+import dev.rameshnaik.einvoice.domain.ActionRefusedException.Reason;
+import dev.rameshnaik.einvoice.domain.ApprovalPolicy.Decision;
 import dev.rameshnaik.einvoice.domain.Role;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.slf4j.Logger;
@@ -16,7 +20,8 @@ import org.springframework.stereotype.Component;
 /**
  * A public demo (DEMO_MODE=true): creates one uploader and one approver whose password is published, so
  * visitors can try the whole flow. There is no demo admin, because an admin could create and disable users.
- * AI help cannot be on in demo mode: anyone could make the owner pay for it.
+ * AI help cannot be on in demo mode: anyone could make the owner pay for it. Visitors share the two logins, so
+ * they can neither upload files nor type free text: nobody ever sees something a stranger brought along.
  */
 @Component
 @Order(2)
@@ -25,6 +30,12 @@ public class DemoMode implements ApplicationRunner {
     public static final String UPLOADER = "demo-uploader";
     public static final String APPROVER = "demo-approver";
     public static final Set<String> USERNAMES = Set.of(UPLOADER, APPROVER);
+
+    /** The only comments the demo accepts, because every visitor sees them. */
+    public static final List<String> APPROVE_COMMENTS = List.of("Checked with the supplier",
+            "Checked against the order", "Small difference, accepted");
+    public static final List<String> REJECT_REASONS = List.of("Wrong VAT amount", "Missing information",
+            "Not our order");
 
     private static final Logger LOG = LoggerFactory.getLogger(DemoMode.class);
 
@@ -51,13 +62,35 @@ public class DemoMode implements ApplicationRunner {
         return enabled;
     }
 
-    /** What the login page shows. Empty when this is not a demo. */
+    /** Stops file uploads and AI drafts, for every user. Does nothing outside demo mode. */
+    void refuseFiles() {
+        if (enabled) {
+            throw new ActionRefusedException(Reason.FORBIDDEN,
+                    "This is a public demo: files cannot be uploaded. Create a sample invoice instead.");
+        }
+    }
+
+    /** In the demo a comment must be one of the fixed texts. No comment (null) is left to the ApprovalPolicy. */
+    void checkComment(Decision decision, String comment) {
+        List<String> allowed = decision == Decision.APPROVE ? APPROVE_COMMENTS : REJECT_REASONS;
+        if (enabled && comment != null && !allowed.contains(comment)) {
+            throw new ActionRefusedException(Reason.INVALID_INPUT,
+                    "This is a public demo: choose one of these texts: " + String.join("; ", allowed) + ".");
+        }
+    }
+
+    /** What the screens show. Empty when this is not a demo. */
     public Map<String, Object> info() {
         Map<String, Object> info = new LinkedHashMap<>();
         info.put("demo", enabled);
         if (enabled) {
-            info.put("users", Map.of(UPLOADER, "uploads invoices", APPROVER, "approves or rejects them"));
+            Map<String, String> users = new LinkedHashMap<>(); // In the order a visitor needs them.
+            users.put(UPLOADER, "creates sample invoices");
+            users.put(APPROVER, "approves or rejects them");
+            info.put("users", users);
             info.put("password", password);
+            info.put("approveComments", APPROVE_COMMENTS);
+            info.put("rejectReasons", REJECT_REASONS);
         }
         return info;
     }

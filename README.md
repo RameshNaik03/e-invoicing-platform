@@ -60,11 +60,18 @@ it runs on a server.
 | Screen | Who sees it | What it does |
 |---|---|---|
 | Login | everyone | Username and password. A wrong one shows "Wrong username or password."; after 5 wrong ones the username waits 15 minutes. On a demo server it also lists the demo logins |
-| Invoices | any user | The newest 100 invoices with a colored status, filter by status |
-| Upload | UPLOADER | Choose an XML or PDF file; you land on the new invoice. With AI help on, a plain PDF gets a "Read with AI" button |
-| Invoice | any user | Amounts, problems found, history, and a link to the original file. Approvers also see Approve / Reject with a comment field and are told up front when a rule stops them (own upload, already decided, comment missing). With AI help on, an invoice with problems has an "Explain with AI" button |
+| Invoices | any user | One row per invoice: what the app checked and what a person decided. Filter by waiting, approved or rejected |
+| Upload | UPLOADER | Choose an XML or PDF file; you land on the new invoice. With AI help on, a plain PDF gets a "Read with AI" button. On a demo server: buttons that create sample invoices instead |
+| Invoice | any user | The six checks with the problems found, the decision, amounts, history, and a link to the original file. Approvers also see Approve / Reject with a reason field and are told up front when a rule stops them (own upload, already decided, comment missing). With AI help on, an invoice with problems has an "Explain with AI" button |
 | Check what the AI read | the UPLOADER who had the PDF read | The PDF next to a form with the values the AI read. Correct them, then Confirm or Discard |
 | Admin | ADMIN | Users (create, disable) and the audit log |
+
+**The app checks, you decide.** The dark green half of a page shows what the app checked by itself. The yellow half
+shows what a person decides. The rules' findings are grouped into six checks: required fields, line amounts, VAT,
+totals, dates and duplicates (`frontend/src/checks.ts`). A test reads the codes from the Java source and fails if a
+code belongs to no check or to two. For wrong amounts the page shows "On the invoice" and "Should be". Both numbers
+are stored with the finding, never read out of its text, and the text below does not repeat them; findings saved before version 4 of the database show only
+their message.
 
 The menu shows only what your roles allow. That is only a convenience: the server checks the role on every request.
 
@@ -123,7 +130,7 @@ The image runs as a normal user (not root), listens on `PORT` (default 8080) and
 | `DATABASE_URL` | `postgresql://user:password@host:port/name`, as cloud platforms give it. Or the three below |
 | `DB_URL`, `DB_USER`, `DB_PASSWORD` | `jdbc:postgresql://host:port/name` and the login. They win over `DATABASE_URL` |
 | `BOOTSTRAP_ADMIN_USERNAME`, `BOOTSTRAP_ADMIN_PASSWORD` | The first admin, only while there are no users |
-| `DEMO_MODE`, `DEMO_PASSWORD` | A public demo, see [Live demo](#live-demo) |
+| `DEMO_MODE`, `DEMO_PASSWORD`, `DEMO_SAMPLES_PER_HOUR` | A public demo, see [Live demo](#live-demo) |
 | `AI_ENABLED`, `AI_MODEL`, `ANTHROPIC_API_KEY` | AI help, see [AI help](#ai-help). Off by default |
 | `PORT` | The port inside the container, default 8080 |
 
@@ -163,7 +170,7 @@ passwords for one username within 15 minutes, every login with that username get
 | Request | Who | Answer |
 |---|---|---|
 | `GET /api/health` | everyone | `{"status":"UP"}`, or 503 `{"status":"DOWN"}` when the database does not answer |
-| `GET /api/demo` | everyone | `{"demo":false}`, or on a demo server the demo usernames and their password |
+| `GET /api/demo` | everyone | `{"demo":false}`, or on a demo server the demo usernames, their password and the allowed comments |
 | `GET /api/csrf` | everyone | Sets the `XSRF-TOKEN` cookie. Call it before logging in |
 | `POST /api/login` with `{"username", "password"}` and header `X-XSRF-TOKEN` | everyone | 200 with your username and roles and a session cookie, 401 wrong login, 429 too many wrong logins |
 | `POST /api/logout` with header `X-XSRF-TOKEN` | logged-in browser | 204, the session ends |
@@ -171,7 +178,8 @@ passwords for one username within 15 minutes, every login with that username get
 | Request | Who | Answer |
 |---|---|---|
 | `POST /api/invoices` with form field `file` | UPLOADER | 201 saved, 400 unreadable file, 409 same file uploaded before |
-| `GET /api/invoices` | any user | The newest 100 invoices |
+| `POST /api/demo/invoices` with `{"kind": "CORRECT"}`, `"WRONG_VAT"` or `"MISSING_FIELDS"` | `demo-uploader` | Only on a demo server: 201 a new sample invoice, 429 with `Retry-After` when the hourly limit is reached. 404 everywhere else |
+| `GET /api/invoices` | any user | The newest 100 invoices with their problems. A problem found by comparing two amounts also has `expected` and `actual` |
 | `GET /api/invoices/{id}` | any user | One invoice with its problems, or 404 |
 | `POST /api/invoices/{id}/approve`, optional body `{"comment": "..."}` | APPROVER | 200, 400 comment missing, 403 own upload, 404, 409 already decided |
 | `POST /api/invoices/{id}/reject`, body `{"reason": "..."}` | APPROVER | same as approve |
@@ -240,7 +248,7 @@ Two optional helpers use Anthropic's Claude API (model `claude-opus-5-6`). They 
 
 1. **Explain with AI.** For an invoice with problems, the AI writes what is wrong, the likely cause and what to do.
    It gets only the values and findings from the database, never the file. The answer is stored once per invoice,
-   marked "Written by AI – can be wrong", and changes no status: the fixed rules still decide.
+   marked "AI explanation (can be wrong)", and changes no status: the fixed rules still decide.
 2. **Read a plain PDF.** A PDF without invoice data inside is normally refused. With AI help on, the uploader can have
    the AI read the values. They land in a draft, not an invoice. The uploader checks every value with the PDF shown
    next to the form, corrects what is wrong and confirms. Only then does the invoice go through the same rules as any
@@ -277,10 +285,23 @@ schema `integration_test`.
 
 With `DEMO_MODE=true` (as in `render.yaml`) the app becomes a public demo:
 
-- A yellow banner on every page: "Demo: do not upload real invoices."
+- A dark banner on every page says that the invoices are invented and that all visitors share the same data.
+- **No files.** The server refuses uploads and everything about AI drafts (403), for every user. Instead,
+  `demo-uploader` has buttons that create a sample invoice: correct, wrong VAT, or missing fields (no due date and no
+  buyer reference). Five invented sellers with different amounts take turns; the issue date is today and the due
+  date is in 30 days. Each one gets a new number such as `DEMO-20261226-7F3A9C21B4`, so every visitor can click every
+  button. It is an XML file that goes through the normal reader, rules, database and audit log.
+- **No free text.** Comments and rejection reasons come from a short fixed list. The server answers 400 for any other
+  text. The page shows reasons to approve only for approving, and reasons to reject only for rejecting.
+- **No AI, but an example.** Samples with problems show a fixed text labelled "Example of an AI explanation, prepared
+  in advance". No AI is called.
+- **A limit.** 60 sample invoices per hour for all visitors together (`DEMO_SAMPLES_PER_HOUR`). It is counted in the
+  database, so a restart does not reset it.
+- **Its own database.** The app refuses to start with `DEMO_MODE=true` if the database contains any invoice that
+  `demo-uploader` did not create, because every visitor would see it. Start a demo with an empty database.
 - On every start it makes sure `demo-uploader` (UPLOADER) and `demo-approver` (APPROVER) exist, are enabled and have
   `DEMO_PASSWORD`, so changing that variable and redeploying is enough. The login page lists them with a "Use"
-  button. Upload as one, approve as the other.
+  button. Create an invoice as one, approve it as the other.
 - There is no demo admin, because an admin could create and disable users. Your own admin from
   `BOOTSTRAP_ADMIN_*` keeps its private password.
 - The demo users are not throttled: their password is public anyway, so throttling would only let anyone lock them.
@@ -362,6 +383,9 @@ To add a format, write a class that implements `InvoiceParser` and add it in `In
   `Secure` under `prod`. This is safe only because nothing but the proxy can reach the container.
 - **A strict Content-Security-Policy.** The browser runs only scripts and styles from this server, and only this
   server may show the app in a frame. Even if HTML got into a page, it could not load or run code.
+- **The fonts are our own files.** IBM Plex Sans and Mono come from npm and are served by the app, because the policy
+  blocks other sites. It also blocks fonts inside the CSS, so the build never puts small files there
+  (`assetsInlineLimit: 0`).
 - **Login throttling per username, not per address.** Behind a proxy the visitor's address comes from a header that
   is easy to fake, so the count is per username. A blocked username is refused before the password is checked, so
   guessing gains nothing. Unknown usernames are counted the same way, so the answer never reveals which accounts
@@ -389,6 +413,10 @@ To add a format, write a class that implements `InvoiceParser` and add it in `In
 
 - The rules are a selection from EN 16931 and XRechnung, not a full official validation. Codes that start
   with `LINE`, `VAT`, `DATE` or `DUP` are this project's own.
+- The specification identifier of the file (UBL `CustomizationID`, CII `GuidelineSpecifiedDocumentContextParameter`)
+  decides which rules apply. The buyer reference (`BR-DE-15`) is required only if the identifier contains
+  "xrechnung", so Factur-X invoices do not need one. A file without an identifier gets `BR-01` instead. Values
+  confirmed from a plain PDF have no identifier, so neither rule applies to them.
 - Files are not checked against the official XSD schemas or Schematron rules.
 - VAT and line amounts may differ by one cent because of rounding.
 - Credit notes (type code 381) are rejected in both formats. UBL `CreditNote` documents are rejected as unknown.
@@ -415,7 +443,9 @@ To add a format, write a class that implements `InvoiceParser` and add it in `In
   quiet time waits about a minute.
 - Users cannot change their own password yet, and a disabled user cannot be enabled again through the API.
 - Invoices uploaded before phase 3 have no uploader, so the four-eyes rule cannot apply to them.
-- The samples are simplified and use invented companies.
+- The samples use invented companies. `valid.xml`, `valid-cii.xml` and the XML inside `valid-zugferd.pdf` pass the
+  official KoSIT validator (1.6.3, XRechnung 3.0.2 configuration of 2026-08-31). The other samples are simplified and
+  have mistakes on purpose.
 
 ## Roadmap
 

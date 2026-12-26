@@ -1,32 +1,50 @@
-import type { InvoiceStatus } from './types';
-
-/** Money with its currency, for example "€1,190.00". A fixed locale keeps the screen and the tests the same. */
+/** Money as in Germany, for example "1.190,00 €". A fixed locale keeps the screen and the tests the same. */
 export function money(amount: number | null, currency: string | null): string {
   if (amount === null) {
     return '–';
   }
   if (!currency || !/^[A-Z]{3}$/.test(currency)) {
-    return amount.toFixed(2);
+    return new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount);
   }
-  return new Intl.NumberFormat('en-GB', { style: 'currency', currency }).format(amount);
+  return new Intl.NumberFormat('de-DE', { style: 'currency', currency }).format(amount);
 }
 
-/** A moment in time, shown in the user's own time zone. */
-export function dateTime(iso: string | null): string {
+/** A moment in time in the user's own time zone, for example "26.12.2026, 01:40". */
+export function dateTime(iso: string | null, options: { seconds?: boolean } = {}): string {
+  return local(iso, {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: options.seconds ? '2-digit' : undefined,
+  });
+}
+
+/** Only the day of a moment in time, for example "26.12.2026". */
+export function day(iso: string | null): string {
+  return local(iso, { day: '2-digit', month: '2-digit', year: 'numeric' });
+}
+
+function local(iso: string | null, format: Intl.DateTimeFormatOptions): string {
   if (!iso) {
     return '–';
   }
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : date.toLocaleString('en-GB');
+  const moment = new Date(iso);
+  return Number.isNaN(moment.getTime()) ? iso : moment.toLocaleString('de-DE', format);
+}
+
+/** A date without a time, such as "2026-12-31". Not a moment in time, so no time zone may shift it. */
+export function date(value: string | null): string {
+  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value ?? '');
+  return parts ? `${parts[3]}.${parts[2]}.${parts[1]}` : text(value);
 }
 
 export function text(value: string | null): string {
   return value === null || value === '' ? '–' : value;
 }
 
-export const STATUS_LABELS: Record<InvoiceStatus, string> = {
-  READY_FOR_APPROVAL: 'Ready for approval',
-  NEEDS_REVIEW: 'Needs review',
-  APPROVED: 'Approved',
-  REJECTED: 'Rejected',
-};
+/** The letter in a person's circle. The demo users differ only after "demo-". */
+export function initial(username: string): string {
+  return username.replace(/^demo-/, '').charAt(0).toUpperCase();
+}

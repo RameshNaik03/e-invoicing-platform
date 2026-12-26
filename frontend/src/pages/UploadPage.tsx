@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from 'react';
 import { api, ApiError } from '../api';
+import { ChecksPreview } from '../components/ChecksPanel';
 import { links, navigate } from '../router';
 
 export function UploadPage({ aiEnabled }: { aiEnabled: boolean }) {
@@ -48,32 +49,36 @@ export function UploadPage({ aiEnabled }: { aiEnabled: boolean }) {
   return (
     <>
       <h1>Upload an invoice</h1>
-      <form onSubmit={submit} className="panel">
-        <p className="hint">
-          XRechnung as UBL or CII XML, or a ZUGFeRD / Factur-X PDF. At most 5 MB. The app decides the format from the
-          content, not from the file name.
-          {aiEnabled && ' A PDF without invoice data inside can be read with AI.'}
-        </p>
-        <label htmlFor="file">File</label>
-        <input
-          id="file"
-          type="file"
-          accept=".xml,.pdf,application/xml,text/xml,application/pdf"
-          onChange={(e) => {
-            setFile(e.target.files?.[0] ?? null);
-            setPlainPdf(false);
-            setError(null);
-          }}
-        />
-        {error && (
-          <p className="error" role="alert">
-            {error}
+      <div className="halves">
+        <form onSubmit={submit} className="half person-half">
+          <h2>You choose a file</h2>
+          <p className="sub">
+            XRechnung as UBL or CII XML, or a ZUGFeRD / Factur-X PDF. At most 5 MB. The app decides the format from the
+            content, not from the file name.
+            {aiEnabled && ' A PDF without invoice data inside can be read with AI.'}
           </p>
-        )}
-        <button type="submit" disabled={busy !== null}>
-          {busy === 'upload' ? 'Uploading…' : 'Upload'}
-        </button>
-      </form>
+          <label htmlFor="file">File</label>
+          <input
+            id="file"
+            type="file"
+            accept=".xml,.pdf,application/xml,text/xml,application/pdf"
+            onChange={(e) => {
+              setFile(e.target.files?.[0] ?? null);
+              setPlainPdf(false);
+              setError(null);
+            }}
+          />
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+          <button type="submit" disabled={busy !== null}>
+            {busy === 'upload' ? 'Uploading…' : 'Upload'}
+          </button>
+        </form>
+        <ChecksPreview>Right after the upload, before anyone decides.</ChecksPreview>
+      </div>
 
       {plainPdf && aiEnabled && (
         <section className="panel" aria-label="Read with AI">

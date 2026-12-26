@@ -1,3 +1,5 @@
 # The samples must keep their exact bytes: tests compare them with the XML inside the sample PDF, and the app
 # detects duplicates by a hash of the file. Without this, Git on Windows would change their line endings.
 samples/** -text
+# The template of the demo invoices is a copy of samples/valid.xml, compared byte for byte in a test.
+src/main/resources/demo/** -text

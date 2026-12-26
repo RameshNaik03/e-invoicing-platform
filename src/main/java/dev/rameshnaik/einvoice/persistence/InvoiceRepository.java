@@ -10,7 +10,10 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -53,8 +56,9 @@ public class InvoiceRepository {
                 invoice.totals().vat(), invoice.totals().gross(), status.name(), sha256, originalFile,
                 OffsetDateTime.ofInstant(uploadedAt, ZoneOffset.UTC), uploadedBy, source.name());
         for (Finding finding : findings) {
-            jdbc.update("INSERT INTO finding (invoice_id, code, severity, message) VALUES (?, ?, ?, ?)",
-                    id, finding.code(), finding.severity().name(), finding.message());
+            jdbc.update("INSERT INTO finding (invoice_id, code, severity, message, expected_amount, actual_amount) "
+                            + "VALUES (?, ?, ?, ?, ?, ?)", id, finding.code(), finding.severity().name(),
+                    finding.message(), finding.expected(), finding.actual());
         }
     }
 
@@ -73,18 +77,43 @@ public class InvoiceRepository {
     }
 
     public Optional<StoredInvoice> findById(UUID id) {
-        List<Finding> findings = jdbc.query(
-                "SELECT code, severity, message FROM finding WHERE invoice_id = ? ORDER BY id",
-                (rs, row) -> new Finding(rs.getString("code"),
-                        Finding.Severity.valueOf(rs.getString("severity")), rs.getString("message")), id);
+        List<Finding> findings = findingsOf(List.of(id)).getOrDefault(id, List.of());
         return jdbc.query("SELECT " + COLUMNS + " FROM invoice WHERE id = ?",
                 (rs, row) -> toInvoice(rs, findings), id).stream().findFirst();
     }
 
-    /** The newest 100 invoices, without their findings. */
+    /** The newest 100 invoices with their findings: always at most two queries, however many invoices there are. */
     public List<StoredInvoice> findLatest() {
-        return jdbc.query("SELECT " + COLUMNS + " FROM invoice ORDER BY uploaded_at DESC LIMIT 100",
-                (rs, row) -> toInvoice(rs, List.of()));
+        List<UUID> ids = new ArrayList<>();
+        Map<UUID, List<Finding>> findings = new HashMap<>();
+        List<StoredInvoice> latest = jdbc.query(
+                "SELECT " + COLUMNS + " FROM invoice ORDER BY uploaded_at DESC LIMIT 100", (rs, row) -> {
+                    UUID id = rs.getObject("id", UUID.class);
+                    ids.add(id);
+                    // The list is filled by the second query, below.
+                    return toInvoice(rs, findings.computeIfAbsent(id, key -> new ArrayList<>()));
+                });
+        findingsOf(ids).forEach((id, found) -> findings.get(id).addAll(found));
+        return latest;
+    }
+
+    /** The findings of all these invoices in one query, in the order the rules reported them. */
+    private Map<UUID, List<Finding>> findingsOf(List<UUID> invoiceIds) {
+        Map<UUID, List<Finding>> findings = new HashMap<>();
+        if (invoiceIds.isEmpty()) {
+            return findings;
+        }
+        jdbc.query("SELECT invoice_id, code, severity, message, expected_amount, actual_amount FROM finding "
+                        + "WHERE invoice_id = ANY (?) ORDER BY id",
+                statement -> statement.setArray(1,
+                        statement.getConnection().createArrayOf("uuid", invoiceIds.toArray())),
+                rs -> {
+                    findings.computeIfAbsent(rs.getObject("invoice_id", UUID.class), key -> new ArrayList<>())
+                            .add(new Finding(rs.getString("code"), Finding.Severity.valueOf(rs.getString("severity")),
+                                    rs.getString("message"), rs.getBigDecimal("expected_amount"),
+                                    rs.getBigDecimal("actual_amount")));
+                });
+        return findings;
     }
 
     private static StoredInvoice toInvoice(ResultSet rs, List<Finding> findings) throws SQLException {
@@ -96,6 +125,25 @@ public class InvoiceRepository {
                 rs.getObject("uploaded_at", OffsetDateTime.class).toInstant(), findings,
                 rs.getString("uploaded_by"), rs.getString("decided_by"), instant(rs, "decided_at"),
                 rs.getString("decision_comment"), InvoiceSource.valueOf(rs.getString("source")));
+    }
+
+    /** Invoices of other users, and old ones without an uploader. */
+    public int countNotUploadedBy(String username) {
+        Integer count = jdbc.queryForObject("SELECT count(*) FROM invoice WHERE uploaded_by IS DISTINCT FROM ?",
+                Integer.class, username);
+        return count == null ? 0 : count;
+    }
+
+    /** When the n-th newest invoice of this user was uploaded, or empty if there are fewer than n. */
+    public Optional<Instant> nthNewestUploadBy(String username, int n) {
+        return jdbc.query("SELECT uploaded_at FROM invoice WHERE uploaded_by = ? ORDER BY uploaded_at DESC "
+                        + "LIMIT 1 OFFSET ?", (rs, row) -> instant(rs, "uploaded_at"), username, n - 1)
+                .stream().findFirst();
+    }
+
+    /** Until the transaction ends, no other transaction gets past this line. */
+    public void lockDemoSamples() {
+        jdbc.query("SELECT pg_advisory_xact_lock(hashtext('demo-samples'))", rs -> { });
     }
 
     /** True if this exact file is already stored as an invoice. */

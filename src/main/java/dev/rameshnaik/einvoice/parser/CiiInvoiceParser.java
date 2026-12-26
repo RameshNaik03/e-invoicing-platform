@@ -45,8 +45,9 @@ public class CiiInvoiceParser implements InvoiceParser {
             throw new InvalidInvoiceFileException(
                     "This is not a CII invoice. Only XRechnung files in CII format are read here.");
         }
-        rejectPartialProfiles(child(child(root, RSM, "ExchangedDocumentContext"), RAM,
-                "GuidelineSpecifiedDocumentContextParameter"));
+        String specificationId = text(child(child(root, RSM, "ExchangedDocumentContext"), RAM,
+                "GuidelineSpecifiedDocumentContextParameter"), "ID");
+        rejectPartialProfiles(specificationId);
         Element document = child(root, RSM, "ExchangedDocument");
         Element transaction = child(root, RSM, "SupplyChainTradeTransaction");
         Element agreement = child(transaction, RAM, "ApplicableHeaderTradeAgreement");
@@ -69,6 +70,7 @@ public class CiiInvoiceParser implements InvoiceParser {
         }
 
         return new Invoice(
+                specificationId,
                 text(document, "ID"),
                 date(document, "IssueDateTime"),
                 dueDate,
@@ -92,8 +94,7 @@ public class CiiInvoiceParser implements InvoiceParser {
                         decimal(sums, "DuePayableAmount")));
     }
 
-    private static void rejectPartialProfiles(Element guideline) {
-        String id = text(guideline, "ID");
+    private static void rejectPartialProfiles(String id) {
         String profile = id == null ? null : PARTIAL_PROFILES.get(id.toLowerCase(Locale.ROOT));
         if (profile != null) {
             throw new InvalidInvoiceFileException("The ZUGFeRD / Factur-X profile " + profile

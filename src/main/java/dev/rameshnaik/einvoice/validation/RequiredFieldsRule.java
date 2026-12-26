@@ -4,6 +4,7 @@ import dev.rameshnaik.einvoice.domain.Finding;
 import dev.rameshnaik.einvoice.domain.Invoice;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 class RequiredFieldsRule implements InvoiceRule {
 
@@ -19,7 +20,9 @@ class RequiredFieldsRule implements InvoiceRule {
         require(findings, "BR-13", "Total without VAT", invoice.totals().net());
         require(findings, "BR-14", "Total with VAT", invoice.totals().gross());
         require(findings, "BR-15", "Amount due", invoice.totals().amountDue());
-        require(findings, "BR-DE-15", "Buyer reference (for public buyers, the Leitweg-ID)", invoice.buyerReference());
+        if (isXRechnung(invoice)) {
+            require(findings, "BR-DE-15", "Buyer reference (for public buyers, the Leitweg-ID)", invoice.buyerReference());
+        }
         if (invoice.lines().isEmpty()) {
             findings.add(Finding.error("BR-16", "The invoice has no lines."));
         }
@@ -31,6 +34,12 @@ class RequiredFieldsRule implements InvoiceRule {
             findings.add(Finding.error("BR-CO-25", "A due date or payment terms are required."));
         }
         return findings;
+    }
+
+    /** The BR-DE rules belong to XRechnung only, not to other EN 16931 invoices such as Factur-X. */
+    private static boolean isXRechnung(Invoice invoice) {
+        String id = invoice.specificationId();
+        return id != null && id.toLowerCase(Locale.ROOT).contains("xrechnung");
     }
 
     private static void require(List<Finding> findings, String code, String label, Object value) {

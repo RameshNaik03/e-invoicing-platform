@@ -1,4 +1,4 @@
-import type { AuditEvent, DemoInfo, Draft, Explanation, Invoice, InvoiceData, Me, Role, Settings, UserSummary } from './types';
+import type { AuditEvent, DemoInfo, Draft, Explanation, Invoice, InvoiceData, Me, Role, SampleKind, Settings, UserSummary } from './types';
 
 /** An answer from the server that is not a success. `message` is meant for the user. */
 export class ApiError extends Error {
@@ -110,6 +110,8 @@ export const api = {
   settings: () => request<Settings>('GET', '/api/settings'),
   /** Needs no login, so the login page can show the demo logins. */
   demo: () => request<DemoInfo>('GET', '/api/demo'),
+  /** Only on a demo server, instead of an upload. */
+  createSample: (kind: SampleKind) => request<Invoice>('POST', '/api/demo/invoices', { kind }),
   /** The stored explanation, or null if nobody asked for one yet. */
   explanation: async (id: string) => {
     try {

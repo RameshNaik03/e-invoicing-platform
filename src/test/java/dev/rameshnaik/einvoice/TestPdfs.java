@@ -41,7 +41,7 @@ public final class TestPdfs {
             "VAT 19%:                190.00 EUR",
             "Total with VAT:        1190.00 EUR",
             "",
-            "The machine-readable invoice is attached as factur-x.xml (ZUGFeRD / Factur-X, profile EN 16931).");
+            "The machine-readable invoice is attached as factur-x.xml (ZUGFeRD / Factur-X, profile XRECHNUNG).");
 
     /** A plain PDF invoice: only a printed page, no invoice XML. Its values add up. */
     public static final List<String> PLAIN_PAGE = List.of(

@@ -7,9 +7,11 @@ import java.util.List;
 /**
  * An invoice as read from the file. Fields are null when the file does not contain them:
  * the parser only reads, and the validation rules decide what is wrong.
+ * specificationId names the standard the file follows, for example XRechnung 3.0 or a Factur-X profile.
  * Money is always BigDecimal, because double cannot represent values such as 0.10 exactly.
  */
 public record Invoice(
+        String specificationId,
         String number,
         LocalDate issueDate,
         LocalDate dueDate,

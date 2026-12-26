@@ -14,10 +14,13 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-/** DEMO_MODE=true: public demo logins, shown on the login page, with no admin among them. */
+/**
+ * DEMO_MODE=true: public demo logins, shown on the login page, with no admin among them. The demo tests have their
+ * own schema, because a demo does not start on a database with invoices of other users.
+ */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "spring.datasource.hikari.schema=integration_test",
-        "spring.flyway.default-schema=integration_test",
+        "spring.datasource.hikari.schema=integration_test_demo",
+        "spring.flyway.default-schema=integration_test_demo",
         "app.demo.enabled=true",
         "app.demo.password=" + DemoModeIT.DEMO_PASSWORD})
 class DemoModeIT {

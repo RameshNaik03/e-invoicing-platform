@@ -40,7 +40,7 @@ class TotalsRule implements InvoiceRule {
                                 BigDecimal expected, BigDecimal actual) {
         if (actual != null && !Amounts.same(expected, actual)) {
             findings.add(Finding.error(code, label + " should be " + expected.toPlainString()
-                    + ", but the invoice says " + actual.toPlainString() + "."));
+                    + ", but the invoice says " + actual.toPlainString() + ".", expected, actual));
         }
     }
 }

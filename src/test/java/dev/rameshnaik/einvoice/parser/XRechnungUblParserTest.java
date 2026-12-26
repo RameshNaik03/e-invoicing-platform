@@ -19,6 +19,7 @@ class XRechnungUblParserTest {
     void readsAllImportantFields() {
         Invoice invoice = parser.parse(Samples.bytes("valid.xml"));
 
+        assertEquals("urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0", invoice.specificationId());
         assertEquals("RE-2026-001", invoice.number());
         assertEquals(LocalDate.of(2026, 12, 1), invoice.issueDate());
         assertEquals("Muster Büro GmbH", invoice.sellerName());

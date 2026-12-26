@@ -18,7 +18,7 @@ services:
   # The whole app from the Docker image, as it runs in the cloud. Only with:
   #   docker compose --profile app up --build
   # Plain `docker compose up -d` still starts only the database. Uses the same database as
-  # `mvn spring-boot:run`, so do not switch DEMO_MODE on here unless you want the demo users in it for good.
+  # `mvn spring-boot:run`: with DEMO_MODE on, the app refuses to start if it holds invoices of other users.
   app:
     profiles: ["app"]
     build: .
@@ -33,6 +33,7 @@ services:
       BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
       DEMO_MODE: ${DEMO_MODE:-false}
       DEMO_PASSWORD: ${DEMO_PASSWORD:-}
+      DEMO_SAMPLES_PER_HOUR: ${DEMO_SAMPLES_PER_HOUR:-60}
     ports:
       # Open http://localhost:8080 (not 127.0.0.1): browsers accept the Secure session cookie on localhost.
       - "127.0.0.1:8080:8080"

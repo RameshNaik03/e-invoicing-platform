@@ -192,6 +192,22 @@ class AiHelpIT {
     }
 
     @Test
+    void aPlainPdfNeedsNoSpecificationAndNoBuyerReference() throws Exception {
+        String id = json.readTree(createDraft(UPLOADER).body()).get("id").asString();
+        InvoiceData read = FakeAssistant.plainPageAsRead();
+        InvoiceData noReference = new InvoiceData(read.number(), read.issueDate(), read.dueDate(), read.paymentTerms(),
+                read.currency(), "", read.sellerName(), read.sellerTaxId(), read.buyerName(),
+                read.lines(), read.vatBreakdown(), read.totals(), read.notes());
+
+        HttpResponse<String> confirmed = api.post(UPLOADER, "/api/drafts/" + id + "/confirm",
+                json.writeValueAsString(noReference));
+
+        assertEquals(201, confirmed.statusCode(), confirmed.body());
+        assertTrue(confirmed.body().contains("READY_FOR_APPROVAL"), confirmed.body());
+        assertTrue(confirmed.body().contains("\"findings\":[]"), confirmed.body());
+    }
+
+    @Test
     void unclearValuesAreRefusedWithTheFieldName() throws Exception {
         String id = json.readTree(createDraft(UPLOADER).body()).get("id").asString();
         InvoiceData read = FakeAssistant.plainPageAsRead();
