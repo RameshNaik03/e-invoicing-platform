@@ -1,8 +1,10 @@
 package dev.rameshnaik.einvoice.api;
 
+import static dev.rameshnaik.einvoice.api.ApiClient.APPROVER;
 import static dev.rameshnaik.einvoice.api.ApiClient.UPLOADER;
 import static dev.rameshnaik.einvoice.api.ApiClient.UPLOADER_AND_APPROVER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.rameshnaik.einvoice.HostilePdfs;
@@ -26,6 +28,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Normal, large, damaged and hostile files over HTTP: always a clear answer, and the app keeps working. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
@@ -49,6 +53,8 @@ class PdfUploadIT {
 
     @Autowired
     private UploadGate uploadGate;
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private ApiClient api;
 
@@ -83,15 +89,70 @@ class PdfUploadIT {
         assertEquals(201, upload(Samples.bytes("valid-zugferd.pdf")).statusCode(), "normal files still work");
     }
 
-    /** Otherwise the invoice list, which loads all findings, would need too much memory. */
+    /** Its details are limited, or the invoice list, which loads them for 100 invoices, would need too much memory. */
     @Test
-    void refusesInvoicesWithThousandsOfProblems() throws Exception {
-        assertAnswer(400, "{\"message\":\"The invoice has more than 200 problems, so it was not saved. Please ask the "
-                + "seller for a corrected file.\"}",
-                upload(HostilePdfs.withExtra(Samples.bytes("valid.xml"), "<cac:InvoiceLine/>".repeat(19_000))));
-        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM invoice", Integer.class));
-        assertEquals(201, upload(HostilePdfs.withExtra(Samples.bytes("valid.xml"), "<cac:InvoiceLine/>".repeat(50)))
-                .statusCode());
+    void acceptsAnInvoiceWithThousandsOfProblemsAndReportsTheRealNumber() throws Exception {
+        // Line 1 is fine, 19,000 lines are empty, and the wrong VAT total comes after them.
+        byte[] xml = HostilePdfs.withExtra(Samples.bytes("wrong-vat.xml"), "<cac:InvoiceLine/>".repeat(19_000));
+        HttpResponse<String> answer = upload(xml);
+        assertEquals(201, answer.statusCode(), answer.body());
+        String invoice = answer.headers().firstValue("Location").orElseThrow();
+        int others = JSON.readTree(api.upload(UPLOADER, "wrong-vat.xml").body()).get("problemCount").asInt() - 1;
+
+        for (JsonNode saved : List.of(JSON.readTree(answer.body()), JSON.readTree(api.get(UPLOADER, invoice).body()),
+                JSON.readTree(api.get(UPLOADER, "/api/invoices").body()).get(1))) {
+            assertEquals(19_000 + others, saved.get("problemCount").asInt());
+            assertEquals(200, saved.get("findings").size());
+            assertEquals("NEEDS_REVIEW", saved.get("status").asText());
+            assertTrue(saved.get("findings").toString().contains("BR-CO-17"), "the VAT problem is not hidden");
+            assertFalse(saved.get("findings").toString().contains("TOTAL"), "the extra row stays internal");
+        }
+        assertTrue(api.get(UPLOADER, invoice + "/history").body().contains((19_000 + others) + " finding(s)"));
+        assertEquals(400, api.post(APPROVER, invoice + "/approve", "{}").statusCode(), "needs a comment, like others");
+        HttpResponse<String> approved = api.post(APPROVER, invoice + "/approve", "{\"comment\":\"Checked by phone\"}");
+        assertEquals(200, approved.statusCode(), approved.body());
+    }
+
+    @Test
+    void answersBrokenUploadRequestsWithoutAServerError() throws Exception {
+        for (String path : new String[] {"/api/invoices", "/api/drafts"}) {
+            assertAnswer(400, "{\"message\":\"The request contains no complete file.\"}", api.post(UPLOADER, path, "{}"));
+        }
+        for (String date : new String[] {"+999999999-01-01", "-999999999-01-01", "2026-13-01", "26-1-1"}) {
+            String xml = new String(Samples.bytes("valid.xml"), StandardCharsets.UTF_8)
+                    .replaceFirst("<cbc:IssueDate>[^<]*", "<cbc:IssueDate>" + date);
+            assertAnswer(400, "{\"message\":\"IssueDate is not a valid date (expected YYYY-MM-DD).\"}",
+                    upload(xml.getBytes(StandardCharsets.UTF_8)));
+        }
+    }
+
+    /** Both fixes together: a disabled user is refused before the file waits for its turn or is read. */
+    @Test
+    void aDisabledUserCannotUseTheUploadQueue() throws Exception {
+        jdbc.update("""
+                INSERT INTO app_user (username, password_hash, enabled, created_at)
+                SELECT 'it-no-queue', password_hash, FALSE, now() FROM app_user WHERE username = ?
+                ON CONFLICT (username) DO UPDATE SET password_hash = EXCLUDED.password_hash, enabled = FALSE
+                """, UPLOADER);
+        jdbc.update("INSERT INTO app_user_role (username, role) VALUES ('it-no-queue', 'UPLOADER') ON CONFLICT DO NOTHING");
+        CountDownLatch finish = new CountDownLatch(1);
+        CountDownLatch reading = new CountDownLatch(1);
+        try (ExecutorService clients = Executors.newSingleThreadExecutor()) {
+            clients.submit(() -> uploadGate.inTurn("someone", () -> {
+                reading.countDown();
+                try {
+                    return finish.await(10, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    return false;
+                }
+            }));
+            assertTrue(reading.await(5, TimeUnit.SECONDS));
+            long start = System.nanoTime();
+            assertEquals(401, api.uploadBytes("it-no-queue", "/api/invoices", "a.pdf", HostilePdfs.slowAttachmentList())
+                    .statusCode());
+            assertTrue((System.nanoTime() - start) / 1_000_000 < 3000, "did not wait in the queue");
+            finish.countDown();
+        }
     }
 
     @Test

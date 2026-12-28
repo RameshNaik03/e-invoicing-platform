@@ -98,7 +98,7 @@ function InvoiceRow({ invoice }: { invoice: Invoice }) {
         {findings.length === 0 ? <CheckIcon /> : <CrossIcon />}
         <div>
           <div className="cell-title">
-            {findings.length === 0 ? `All ${CHECKS.length} checks passed` : problemCount(findings)}
+            {findings.length === 0 ? `All ${CHECKS.length} checks passed` : problemCount(invoice.problemCount)}
           </div>
           <div className="cell-text">{summary(findings)}</div>
         </div>

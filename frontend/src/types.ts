@@ -36,7 +36,10 @@ export interface Invoice {
   grossTotal: number | null;
   status: InvoiceStatus;
   uploadedAt: string;
+  /** At most 200, but at least one of each kind. */
   findings: Finding[];
+  /** The real number of problems. Higher than findings.length when not all of them are listed. */
+  problemCount: number;
   uploadedBy: string | null;
   decidedBy: string | null;
   decidedAt: string | null;

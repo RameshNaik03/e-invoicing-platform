@@ -7,10 +7,10 @@ import dev.rameshnaik.einvoice.domain.ApprovalPolicy.Decision;
 import dev.rameshnaik.einvoice.domain.AuditAction;
 import dev.rameshnaik.einvoice.domain.AuditEvent;
 import dev.rameshnaik.einvoice.domain.Finding;
+import dev.rameshnaik.einvoice.domain.FindingReport;
 import dev.rameshnaik.einvoice.domain.Invoice;
 import dev.rameshnaik.einvoice.domain.InvoiceSource;
 import dev.rameshnaik.einvoice.domain.InvoiceStatus;
-import dev.rameshnaik.einvoice.parser.InvalidInvoiceFileException;
 import dev.rameshnaik.einvoice.parser.InvoiceReader;
 import dev.rameshnaik.einvoice.persistence.AuditLog;
 import dev.rameshnaik.einvoice.persistence.InvoiceRepository;
@@ -33,12 +33,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** The main story of the app: read, check, look for duplicates, save; later approve or reject. */
 @Service
 public class InvoiceService {
-
-    /**
-     * The invoice list loads the findings of 100 invoices at once. Without a limit, a few files with thousands of empty
-     * lines would need more memory than the server has, every time someone opens the list.
-     */
-    private static final int MAX_FINDINGS = 200;
 
     private final InvoiceReader reader;
     private final InvoiceValidator validator;
@@ -84,18 +78,15 @@ public class InvoiceService {
     StoredInvoice checkAndSave(Invoice invoice, byte[] file, String uploader, InvoiceSource source,
                                String auditNote) {
         List<Finding> findings = new ArrayList<>(validator.validate(invoice, source));
-        if (findings.size() > MAX_FINDINGS) {
-            throw new InvalidInvoiceFileException("The invoice has more than " + MAX_FINDINGS
-                    + " problems, so it was not saved. Please ask the seller for a corrected file.");
-        }
         if (repository.existsFromSameSeller(invoice)) {
             findings.add(Finding.error("DUP-01",
                     "This seller already sent an invoice with number " + invoice.number() + "."));
         }
         UUID id = UUID.randomUUID();
+        // All findings decide the status, also those whose details are not kept.
         InvoiceStatus status = InvoiceStatus.from(findings);
         try {
-            repository.save(id, invoice, status, findings, sha256(file), file, Instant.now(), uploader, source);
+            repository.save(id, invoice, status, FindingReport.of(findings), sha256(file), file, Instant.now(), uploader, source);
         } catch (DuplicateKeyException e) {
             // The database decides, so two uploads at the same moment cannot both succeed.
             throw new FileAlreadyUploadedException();

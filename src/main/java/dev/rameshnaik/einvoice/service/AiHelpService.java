@@ -103,7 +103,12 @@ public class AiHelpService {
         text.append("Total without VAT: ").append(value(invoice.netTotal())).append('\n');
         text.append("VAT: ").append(value(invoice.vatTotal())).append('\n');
         text.append("Total with VAT: ").append(value(invoice.grossTotal())).append('\n');
-        text.append("\nFindings of the automatic check:\n");
+        text.append("\nFindings of the automatic check");
+        if (invoice.problemCount() > invoice.findings().size()) {
+            text.append(" (").append(invoice.findings().size()).append(" of ").append(invoice.problemCount())
+                    .append(", at least one of each kind)");
+        }
+        text.append(":\n");
         for (Finding finding : invoice.findings()) {
             text.append("- ").append(finding.code()).append(" (").append(finding.severity()).append("): ")
                     .append(finding.message()).append('\n');
