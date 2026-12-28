@@ -18,6 +18,8 @@ import org.xml.sax.helpers.DefaultHandler;
 /** Shared by every format: secure reading of untrusted XML, and small helpers to walk the tree. */
 final class InvoiceXml {
 
+    /** Real invoices nest about ten levels deep. */
+    private static final String MAX_DEPTH = "100";
     private static final Pattern DECIMAL = Pattern.compile("[+-]?(\\d{1,18}(\\.\\d{0,10})?|\\.\\d{1,10})");
 
     private InvoiceXml() {
@@ -28,16 +30,27 @@ final class InvoiceXml {
      * tricks the server into reading its own local files or calling other servers.
      */
     static Element read(byte[] file) {
+        return read(file, new ReadingBudget());
+    }
+
+    /**
+     * An XML file needs many times its own size once it is loaded. The parser takes the file in small blocks, so the
+     * budget is checked at each block.
+     */
+    static Element read(byte[] file, ReadingBudget budget) {
         try {
             DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
             factory.setNamespaceAware(true);
             factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
             factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+            // Build the whole tree now, within the budget, and not piece by piece later, when nobody counts.
+            factory.setFeature("http://apache.org/xml/features/dom/defer-node-expansion", false);
+            factory.setAttribute("jdk.xml.maxElementDepth", MAX_DEPTH);
             factory.setXIncludeAware(false);
             factory.setExpandEntityReferences(false);
             DocumentBuilder builder = factory.newDocumentBuilder();
             builder.setErrorHandler(new DefaultHandler());
-            return builder.parse(new ByteArrayInputStream(file)).getDocumentElement();
+            return builder.parse(budget.limit(new ByteArrayInputStream(file))).getDocumentElement();
         } catch (SAXException | IOException e) {
             throw new InvalidInvoiceFileException("The file is not valid XML.");
         } catch (ParserConfigurationException e) {

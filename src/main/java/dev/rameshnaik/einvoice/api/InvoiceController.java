@@ -44,7 +44,7 @@ public class InvoiceController {
     @PostMapping
     public ResponseEntity<StoredInvoice> upload(@RequestParam("file") MultipartFile file, Principal user)
             throws IOException {
-        StoredInvoice saved = service.upload(file.getBytes(), user.getName());
+        StoredInvoice saved = service.upload(file::getBytes, user.getName());
         return ResponseEntity.created(URI.create("/api/invoices/" + saved.id())).body(saved);
     }
 

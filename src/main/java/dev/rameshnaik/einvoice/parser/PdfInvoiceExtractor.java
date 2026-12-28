@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.zip.InflaterInputStream;
-import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.cos.COSArray;
 import org.apache.pdfbox.cos.COSBase;
 import org.apache.pdfbox.cos.COSDictionary;
@@ -24,13 +23,13 @@ import org.apache.pdfbox.pdmodel.encryption.InvalidPasswordException;
 /**
  * Takes the invoice XML out of a ZUGFeRD / Factur-X / XRechnung PDF. The PDF is untrusted:
  * only the attachment list and the one invoice attachment are read. Pages, fonts, scripts,
- * links and other attachments are never opened.
+ * links and other attachments are never opened. A {@link ReadingBudget} limits what this may cost.
  */
 final class PdfInvoiceExtractor {
 
     static final int MAX_XML_BYTES = 5 * 1024 * 1024;
     private static final int MAX_TREE_DEPTH = 32;
-    private static final int MAX_TREE_NODES = 1000;
+    private static final int MAX_TREE_NODES = 2000; // nodes and their lists
     private static final Set<String> INVOICE_NAMES = Set.of("factur-x.xml", "zugferd-invoice.xml", "xrechnung.xml");
     private static final byte[] PDF_START = "%PDF-".getBytes(StandardCharsets.US_ASCII);
 
@@ -44,11 +43,15 @@ final class PdfInvoiceExtractor {
     }
 
     static byte[] extract(byte[] pdf) {
-        try (PDDocument document = Loader.loadPDF(pdf)) {
+        return extract(pdf, new ReadingBudget());
+    }
+
+    static byte[] extract(byte[] pdf, ReadingBudget budget) {
+        try (PDDocument document = new BoundedPdfParser(pdf, budget).parse()) {
             if (document.isEncrypted()) {
                 throw encrypted();
             }
-            return readLimited(invoiceAttachment(document.getDocumentCatalog().getCOSObject()));
+            return readLimited(invoiceAttachment(document.getDocumentCatalog().getCOSObject(), budget), budget);
         } catch (InvalidPasswordException e) {
             throw encrypted();
         } catch (InvalidInvoiceFileException e) {
@@ -59,11 +62,11 @@ final class PdfInvoiceExtractor {
         }
     }
 
-    private static COSStream invoiceAttachment(COSDictionary catalog) {
+    private static COSStream invoiceAttachment(COSDictionary catalog, ReadingBudget budget) {
         COSDictionary names = dictionary(catalog.getDictionaryObject(COSName.NAMES));
         COSDictionary tree = names == null ? null : dictionary(names.getDictionaryObject(COSName.EMBEDDED_FILES));
         List<COSDictionary> found = new ArrayList<>();
-        collect(tree, 0, Collections.newSetFromMap(new IdentityHashMap<>()), found);
+        collect(tree, 0, Collections.newSetFromMap(new IdentityHashMap<>()), found, budget);
         if (found.isEmpty()) {
             throw new PdfWithoutInvoiceDataException("This PDF contains no ZUGFeRD, Factur-X or XRechnung invoice XML "
                     + "(an attachment named factur-x.xml, zugferd-invoice.xml or xrechnung.xml).");
@@ -85,27 +88,42 @@ final class PdfInvoiceExtractor {
 
     /**
      * Walks the attachment name tree. The tree comes from the file, so a loop or a very deep
-     * tree is refused instead of running forever or overflowing the stack.
+     * tree is refused instead of running forever or overflowing the stack. So is a list that several nodes share: a
+     * thousand nodes with one list of 100,000 entries would be 100 million entries. Once loaded, the tree is walked
+     * without reading, so this method has to ask the budget itself.
      */
-    private static void collect(COSDictionary node, int depth, Set<COSDictionary> visited, List<COSDictionary> found) {
+    private static void collect(COSDictionary node, int depth, Set<COSBase> visited, List<COSDictionary> found,
+                                ReadingBudget budget) {
         if (node == null) {
             return;
         }
         if (depth > MAX_TREE_DEPTH || visited.size() >= MAX_TREE_NODES || !visited.add(node)) {
-            throw new InvalidInvoiceFileException("The attachment list of the PDF contains a loop or is nested too deeply.");
+            throw brokenTree();
         }
         if (node.getDictionaryObject(COSName.KIDS) instanceof COSArray kids) {
+            if (!visited.add(kids)) {
+                throw brokenTree();
+            }
             for (int i = 0; i < kids.size(); i++) {
-                collect(dictionary(kids.getObject(i)), depth + 1, visited, found);
+                budget.check();
+                collect(dictionary(kids.getObject(i)), depth + 1, visited, found, budget);
             }
         }
         if (node.getDictionaryObject(COSName.NAMES) instanceof COSArray entries) {
+            if (!visited.add(entries)) {
+                throw brokenTree();
+            }
             for (int i = 0; i + 1 < entries.size(); i += 2) {
+                budget.check();
                 if (entries.getObject(i + 1) instanceof COSDictionary spec && isInvoiceName(entries.getObject(i), spec)) {
                     found.add(spec);
                 }
             }
         }
+    }
+
+    private static InvalidInvoiceFileException brokenTree() {
+        return new InvalidInvoiceFileException("The attachment list of the PDF contains a loop or is nested too deeply.");
     }
 
     private static boolean isInvoiceName(COSBase key, COSDictionary spec) {
@@ -122,10 +140,10 @@ final class PdfInvoiceExtractor {
      * Reads the raw bytes and decompresses them here, so reading stops at the limit. A small
      * compressed stream can unpack to gigabytes (a "zip bomb").
      */
-    private static byte[] readLimited(COSStream stream) throws IOException {
+    private static byte[] readLimited(COSStream stream, ReadingBudget budget) throws IOException {
         boolean flate = usesFlate(stream);
         try (InputStream raw = stream.createRawInputStream();
-             InputStream in = flate ? new InflaterInputStream(raw) : raw) {
+             InputStream in = budget.limit(flate ? new InflaterInputStream(raw) : raw)) {
             byte[] data = in.readNBytes(MAX_XML_BYTES + 1);
             if (data.length > MAX_XML_BYTES) {
                 throw new InvalidInvoiceFileException("The invoice XML in the PDF is larger than 5 MB.");
@@ -158,7 +176,7 @@ final class PdfInvoiceExtractor {
         return value instanceof COSDictionary dictionary ? dictionary : null;
     }
 
-    private static InvalidInvoiceFileException encrypted() {
+    static InvalidInvoiceFileException encrypted() {
         return new InvalidInvoiceFileException("Password-protected or encrypted PDFs are not accepted.");
     }
 }

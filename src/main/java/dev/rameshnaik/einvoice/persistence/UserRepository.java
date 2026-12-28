@@ -50,10 +50,17 @@ public class UserRepository {
         return jdbc.update("UPDATE app_user SET enabled = FALSE WHERE username = ?", username) == 1;
     }
 
+    /**
+     * One query for the user and the roles. A second query for each row would need a second connection while the first
+     * is still in use, and simultaneous requests could then block each other for good.
+     */
     public Optional<StoredUser> find(String username) {
-        return jdbc.query("SELECT username, password_hash, enabled, created_at FROM app_user WHERE username = ?",
-                (rs, row) -> new StoredUser(rs.getString("username"), rs.getString("password_hash"),
-                        rs.getBoolean("enabled"), roles(username),
+        return jdbc.query("""
+                SELECT username, password_hash, enabled, created_at,
+                    ARRAY(SELECT role FROM app_user_role r WHERE r.username = u.username) AS roles
+                FROM app_user u WHERE username = ?
+                """, (rs, row) -> new StoredUser(rs.getString("username"), rs.getString("password_hash"),
+                        rs.getBoolean("enabled"), roles((String[]) rs.getArray("roles").getArray()),
                         rs.getObject("created_at", OffsetDateTime.class).toInstant()), username)
                 .stream().findFirst();
     }
@@ -63,10 +70,11 @@ public class UserRepository {
         return names.stream().map(name -> find(name).orElseThrow()).toList();
     }
 
-    private Set<Role> roles(String username) {
+    private static Set<Role> roles(String[] names) {
         Set<Role> roles = EnumSet.noneOf(Role.class);
-        jdbc.queryForList("SELECT role FROM app_user_role WHERE username = ?", String.class, username)
-                .forEach(role -> roles.add(Role.valueOf(role)));
+        for (String name : names) {
+            roles.add(Role.valueOf(name));
+        }
         return roles;
     }
 }

@@ -20,6 +20,7 @@ import dev.rameshnaik.einvoice.persistence.ExplanationRepository;
 import dev.rameshnaik.einvoice.persistence.ExplanationRepository.StoredExplanation;
 import dev.rameshnaik.einvoice.persistence.InvoiceRepository;
 import dev.rameshnaik.einvoice.persistence.StoredInvoice;
+import java.io.IOException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -48,10 +49,11 @@ public class AiHelpService {
     private final ExplanationRepository explanations;
     private final AuditLog auditLog;
     private final DemoMode demoMode;
+    private final UploadGate uploadGate;
 
     public AiHelpService(ObjectProvider<AiAssistant> assistant, InvoiceReader reader, InvoiceRepository invoices,
                          InvoiceService invoiceService, DraftRepository drafts, ExplanationRepository explanations,
-                         AuditLog auditLog, DemoMode demoMode) {
+                         AuditLog auditLog, DemoMode demoMode, UploadGate uploadGate) {
         this.assistant = assistant.getIfAvailable();
         this.reader = reader;
         this.invoices = invoices;
@@ -60,6 +62,7 @@ public class AiHelpService {
         this.explanations = explanations;
         this.auditLog = auditLog;
         this.demoMode = demoMode;
+        this.uploadGate = uploadGate;
     }
 
     public boolean enabled() {
@@ -116,18 +119,9 @@ public class AiHelpService {
      * Sends a plain PDF to the AI and keeps the result as a draft. Refuses files that need no AI: other file
      * types, PDFs with invoice XML (upload those normally) and files already stored as invoices.
      */
-    public DraftResult createDraft(byte[] file, String actor) {
+    public DraftResult createDraft(UploadGate.Step<byte[]> content, String actor) throws IOException {
         demoMode.refuseFiles();
-        if (!InvoiceService.startsWithPdfMarker(file)) {
-            throw new ActionRefusedException(Reason.INVALID_INPUT, "Only PDF files can be read with AI.");
-        }
-        try {
-            reader.read(file);
-            throw new ActionRefusedException(Reason.INVALID_INPUT,
-                    "This PDF contains machine-readable invoice data. Upload it normally; no AI is needed.");
-        } catch (PdfWithoutInvoiceDataException e) {
-            // A plain PDF: exactly the case the AI is for. Damaged and encrypted PDFs keep their own error.
-        }
+        byte[] file = uploadGate.inTurn(actor, () -> plainPdf(content.run()));
         String sha256 = InvoiceService.sha256(file);
         if (invoices.existsWithFile(sha256)) {
             throw new FileAlreadyUploadedException();
@@ -143,6 +137,20 @@ public class AiHelpService {
         auditLog.record(actor, AuditAction.PDF_READ_BY_AI, null,
                 "Draft " + id + ": " + lines + " line(s) read by " + answer.model());
         return new DraftResult(drafts.find(id).orElseThrow(), false);
+    }
+
+    private byte[] plainPdf(byte[] file) {
+        if (!InvoiceService.startsWithPdfMarker(file)) {
+            throw new ActionRefusedException(Reason.INVALID_INPUT, "Only PDF files can be read with AI.");
+        }
+        try {
+            reader.read(file);
+        } catch (PdfWithoutInvoiceDataException e) {
+            // Exactly the case the AI is for. Damaged and encrypted PDFs keep their own error.
+            return file;
+        }
+        throw new ActionRefusedException(Reason.INVALID_INPUT,
+                "This PDF contains machine-readable invoice data. Upload it normally; no AI is needed.");
     }
 
     /** Every request about an existing draft comes through here, so the demo refuses all of them. */

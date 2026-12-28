@@ -10,11 +10,13 @@ import dev.rameshnaik.einvoice.domain.Finding;
 import dev.rameshnaik.einvoice.domain.Invoice;
 import dev.rameshnaik.einvoice.domain.InvoiceSource;
 import dev.rameshnaik.einvoice.domain.InvoiceStatus;
+import dev.rameshnaik.einvoice.parser.InvalidInvoiceFileException;
 import dev.rameshnaik.einvoice.parser.InvoiceReader;
 import dev.rameshnaik.einvoice.persistence.AuditLog;
 import dev.rameshnaik.einvoice.persistence.InvoiceRepository;
 import dev.rameshnaik.einvoice.persistence.StoredInvoice;
 import dev.rameshnaik.einvoice.validation.InvoiceValidator;
+import java.io.IOException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
@@ -26,33 +28,53 @@ import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** The main story of the app: read, check, look for duplicates, save; later approve or reject. */
 @Service
 public class InvoiceService {
+
+    /**
+     * The invoice list loads the findings of 100 invoices at once. Without a limit, a few files with thousands of empty
+     * lines would need more memory than the server has, every time someone opens the list.
+     */
+    private static final int MAX_FINDINGS = 200;
 
     private final InvoiceReader reader;
     private final InvoiceValidator validator;
     private final InvoiceRepository repository;
     private final AuditLog auditLog;
     private final DemoMode demoMode;
+    private final UploadGate uploadGate;
+    private final TransactionTemplate transaction;
+
+    private record ReadFile(byte[] bytes, Invoice invoice) {
+    }
 
     public InvoiceService(InvoiceReader reader, InvoiceValidator validator, InvoiceRepository repository,
-                          AuditLog auditLog, DemoMode demoMode) {
+                          AuditLog auditLog, DemoMode demoMode, UploadGate uploadGate,
+                          TransactionTemplate transaction) {
         this.reader = reader;
         this.validator = validator;
         this.repository = repository;
         this.auditLog = auditLog;
         this.demoMode = demoMode;
+        this.uploadGate = uploadGate;
+        this.transaction = transaction;
     }
 
-    /** One transaction: the invoice, its findings and the audit event are saved together, or not at all. */
-    @Transactional
-    public StoredInvoice upload(byte[] file, String uploader) {
+    /**
+     * Reads the file when it is its turn, before the transaction starts. Then one transaction: the invoice, its findings
+     * and the audit event are saved together, or not at all.
+     */
+    public StoredInvoice upload(UploadGate.Step<byte[]> content, String uploader) throws IOException {
         demoMode.refuseFiles();
-        Invoice invoice = reader.read(file);
-        InvoiceSource source = startsWithPdfMarker(file) ? InvoiceSource.PDF_ATTACHMENT : InvoiceSource.XML;
-        return checkAndSave(invoice, file, uploader, source, "");
+        ReadFile file = uploadGate.inTurn(uploader, () -> {
+            byte[] bytes = content.run();
+            return new ReadFile(bytes, reader.read(bytes));
+        });
+        InvoiceSource source = startsWithPdfMarker(file.bytes()) ? InvoiceSource.PDF_ATTACHMENT : InvoiceSource.XML;
+        return transaction.execute(status -> checkAndSave(file.invoice(), file.bytes(), uploader, source, ""));
     }
 
     /**
@@ -62,6 +84,10 @@ public class InvoiceService {
     StoredInvoice checkAndSave(Invoice invoice, byte[] file, String uploader, InvoiceSource source,
                                String auditNote) {
         List<Finding> findings = new ArrayList<>(validator.validate(invoice, source));
+        if (findings.size() > MAX_FINDINGS) {
+            throw new InvalidInvoiceFileException("The invoice has more than " + MAX_FINDINGS
+                    + " problems, so it was not saved. Please ask the seller for a corrected file.");
+        }
         if (repository.existsFromSameSeller(invoice)) {
             findings.add(Finding.error("DUP-01",
                     "This seller already sent an invoice with number " + invoice.number() + "."));

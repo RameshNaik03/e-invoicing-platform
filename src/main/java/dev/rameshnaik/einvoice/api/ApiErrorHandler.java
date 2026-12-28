@@ -6,10 +6,12 @@ import dev.rameshnaik.einvoice.parser.InvalidInvoiceFileException;
 import dev.rameshnaik.einvoice.parser.PdfWithoutInvoiceDataException;
 import dev.rameshnaik.einvoice.service.DemoLimitException;
 import dev.rameshnaik.einvoice.service.FileAlreadyUploadedException;
+import dev.rameshnaik.einvoice.service.UploadBusyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 /** Turns expected exceptions into clear HTTP answers. */
 @RestControllerAdvice
@@ -25,6 +27,18 @@ public class ApiErrorHandler {
     @ExceptionHandler(InvalidInvoiceFileException.class)
     public ResponseEntity<ApiError> invalidFile(InvalidInvoiceFileException e) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(new ApiError(e.getMessage()));
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiError> tooLarge(MaxUploadSizeExceededException e) {
+        return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE).body(new ApiError("The file is larger than 5 MB."));
+    }
+
+    /** 503: nothing is wrong with the file, so the user may simply try again. */
+    @ExceptionHandler(UploadBusyException.class)
+    public ResponseEntity<ApiError> uploadBusy(UploadBusyException e) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).header("Retry-After", "5")
+                .body(new ApiError(e.getMessage()));
     }
 
     /** A plain PDF. The upload screen then offers to read it with AI. */

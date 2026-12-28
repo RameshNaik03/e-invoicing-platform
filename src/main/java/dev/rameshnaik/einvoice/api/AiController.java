@@ -53,7 +53,7 @@ public class AiController {
     @PostMapping("/api/drafts")
     public ResponseEntity<Draft> createDraft(@RequestParam("file") MultipartFile file, Principal user)
             throws IOException {
-        DraftResult result = service.createDraft(file.getBytes(), user.getName());
+        DraftResult result = service.createDraft(file::getBytes, user.getName());
         if (result.reused()) {
             return ResponseEntity.ok(result.draft());
         }
