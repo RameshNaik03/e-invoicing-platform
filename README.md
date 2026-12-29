@@ -43,7 +43,7 @@ The first start needs a first admin. Choose your own password (at least 12 chara
 BCrypt hash. Once any user exists, these variables are ignored and you can remove them.
 
 ```
-docker compose up -d
+docker compose up -d db
 $env:BOOTSTRAP_ADMIN_USERNAME = "admin"          # on macOS / Linux: export BOOTSTRAP_ADMIN_USERNAME=admin
 $env:BOOTSTRAP_ADMIN_PASSWORD = "choose-a-long-password"
 mvn spring-boot:run
@@ -112,7 +112,7 @@ curl -u admin:choose-a-long-password http://127.0.0.1:8080/api/audit-events
 |---|---|
 | `mvn test` | Fast tests of the reader and the rules, no database needed |
 | `mvn verify` | All tests, including the real app with PostgreSQL. Start the database first. The tests create their own users in a separate schema |
-| `docker compose down` | Stops the database and keeps your data |
+| `docker compose down` | Stops everything and keeps your data |
 
 ### As a Docker image
 
@@ -120,13 +120,13 @@ The `Dockerfile` builds the screens and the jar and puts both in one small image
 and the API on one address. No Node.js or Maven is needed on the machine, only Docker:
 
 ```
-docker compose --profile app up --build
+docker compose up --build -d
 ```
 
 Open **http://localhost:8080** (write `localhost`, not `127.0.0.1`: the image marks the session cookie `Secure`, and
 browsers accept that over plain HTTP only on `localhost`). This uses your normal local database, so set
-`BOOTSTRAP_ADMIN_USERNAME` / `BOOTSTRAP_ADMIN_PASSWORD` first if it has no users yet. Plain `docker compose up -d` still
-starts only the database.
+`BOOTSTRAP_ADMIN_USERNAME` / `BOOTSTRAP_ADMIN_PASSWORD` first if it has no users yet. It uses port 8080, so
+run `docker compose stop app` before `mvn spring-boot:run`. `docker compose up -d db` starts only the database.
 
 The image runs as a normal user (not root), listens on `PORT` (default 8080) and reports its state at
 `/api/health`. It contains no password or key: everything comes from these environment variables.

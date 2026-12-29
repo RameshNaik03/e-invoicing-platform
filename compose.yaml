@@ -1,6 +1,8 @@
 services:
   db:
     image: postgres:17
+    # Comes back after a crash or a restart of Docker, but not after you stopped it yourself.
+    restart: unless-stopped
     environment:
       POSTGRES_DB: einvoice
       POSTGRES_USER: einvoice
@@ -10,18 +12,22 @@ services:
     volumes:
       - db-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "einvoice"]
+      # Over TCP: on the very first start PostgreSQL runs a temporary server that answers only on its socket.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "einvoice", "-d", "einvoice"]
+      start_period: 30s
       interval: 5s
       timeout: 5s
       retries: 10
 
-  # The whole app from the Docker image, as it runs in the cloud. Only with:
-  #   docker compose --profile app up --build
-  # Plain `docker compose up -d` still starts only the database. Uses the same database as
-  # `mvn spring-boot:run`: with DEMO_MODE on, the app refuses to start if it holds invoices of other users.
+  # The whole app, screens and API, from the Docker image, as it runs in the cloud:
+  #   docker compose up --build -d
+  # Only the database, for `mvn spring-boot:run`:  docker compose up -d db
+  # Both use the same database: with DEMO_MODE on, the app refuses to start if it holds invoices of other users.
   app:
-    profiles: ["app"]
     build: .
+    restart: unless-stopped
+    # Java takes up to 75 % of this for its heap; without a limit, 75 % of all memory Docker has.
+    mem_limit: 1g
     depends_on:
       db:
         condition: service_healthy
