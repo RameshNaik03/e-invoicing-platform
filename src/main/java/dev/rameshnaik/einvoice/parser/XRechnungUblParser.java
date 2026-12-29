@@ -13,10 +13,14 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 import org.w3c.dom.Element;
 
 /** Reads the UBL form of an XRechnung. */
 public class XRechnungUblParser implements InvoiceParser {
+
+    /** Java alone would also accept years such as +999999999, which the database cannot store. */
+    private static final Pattern DATE = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
 
     private static final String INVOICE_NS = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2";
     private static final String CAC = "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2";
@@ -154,10 +158,20 @@ public class XRechnungUblParser implements InvoiceParser {
 
     private static LocalDate date(Element parent, String name) {
         String value = text(parent, name);
-        try {
-            return value == null ? null : LocalDate.parse(value);
-        } catch (DateTimeParseException e) {
-            throw new InvalidInvoiceFileException(name + " is not a valid date (expected YYYY-MM-DD).");
+        if (value == null) {
+            return null;
         }
+        if (!DATE.matcher(value).matches()) {
+            throw invalidDate(name);
+        }
+        try {
+            return LocalDate.parse(value);
+        } catch (DateTimeParseException e) {
+            throw invalidDate(name);
+        }
+    }
+
+    private static InvalidInvoiceFileException invalidDate(String name) {
+        return new InvalidInvoiceFileException(name + " is not a valid date (expected YYYY-MM-DD).");
     }
 }

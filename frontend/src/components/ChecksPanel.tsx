@@ -5,8 +5,10 @@ import type { Finding } from '../types';
 import { CheckIcon } from './Icons';
 
 /** The green half: what the app checked by itself. Problems first, then the checks that passed. */
-export function ChecksPanel({ findings, currency, children }: {
+export function ChecksPanel({ findings, total = findings.length, currency, children }: {
   findings: Finding[];
+  /** The real number of problems, if not all of them are in findings. */
+  total?: number;
   currency: string | null;
   children?: ReactNode;
 }) {
@@ -17,8 +19,14 @@ export function ChecksPanel({ findings, currency, children }: {
     <section className="half app-half" aria-label="The app checked">
       <h2>The app checked</h2>
       <p className="sub">
-        {CHECKS.length} checks, {findings.length === 0 ? 'no problems' : problemCount(findings)}
+        {CHECKS.length} checks, {findings.length === 0 ? 'no problems' : problemCount(total)}
       </p>
+      {total > findings.length && (
+        <p className="note">
+          <strong>Shortened list.</strong> Only {findings.length} of {total} problems are listed here, with at least one of
+          each kind.
+        </p>
+      )}
       {failed.map(({ check, findings: found }) => (
         <div key={check.key} className="problem">
           <h3>{check.problem}</h3>

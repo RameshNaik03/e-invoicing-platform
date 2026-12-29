@@ -43,7 +43,8 @@ import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
  *   <li><b>Scripts and curl:</b> HTTP Basic. Those requests carry an Authorization header, which a browser never
  *   adds to a forged cross-site request on its own: the 401 answer has no WWW-Authenticate challenge, so browsers
  *   never store a Basic password, and a cross-site request with such a header needs CORS, which is not enabled.
- *   So the CSRF check is skipped only for requests with an Authorization header.</li>
+ *   So the CSRF check is skipped only for requests with an Authorization header and without a session. A request
+ *   with a session always needs the token, whatever other headers it has.</li>
  * </ul>
  * Basic sends the password with every request, so the app listens only on 127.0.0.1 unless the prod profile runs it
  * behind an HTTPS proxy. Both ways of logging in go through the {@link LoginThrottle}.
@@ -95,7 +96,8 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(csrfCookie)
                         .csrfTokenRequestHandler(csrfHandler)
-                        .ignoringRequestMatchers(request -> request.getHeader("Authorization") != null))
+                        .ignoringRequestMatchers(request -> request.getHeader("Authorization") != null
+                                && request.getSession(false) == null))
                 // The draft screen shows the PDF in a frame next to the form. Only our own pages may frame it.
                 // The policy allows only our own scripts and styles, so injected HTML could not run code. HSTS
                 // (Spring's default) is sent on HTTPS requests, which behind the cloud proxy means all of them.

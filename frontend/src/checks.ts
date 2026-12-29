@@ -73,8 +73,8 @@ export function messageWithoutAmounts({ message, expected, actual }: Finding): s
     .replace(/^The VAT amounts add up to \S+, but the VAT total is \S+\.$/, 'VAT total');
 }
 
-export function problemCount(findings: Finding[]): string {
-  return findings.length === 1 ? '1 problem' : `${findings.length} problems`;
+export function problemCount(count: number): string {
+  return count === 1 ? '1 problem' : `${count} problems`;
 }
 
 /** Short names for "... missing" in the list, in the order they are shown. */

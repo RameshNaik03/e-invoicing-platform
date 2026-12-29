@@ -1,9 +1,11 @@
 package dev.rameshnaik.einvoice.persistence;
 
 import dev.rameshnaik.einvoice.domain.Finding;
+import dev.rameshnaik.einvoice.domain.FindingReport;
 import dev.rameshnaik.einvoice.domain.Invoice;
 import dev.rameshnaik.einvoice.domain.InvoiceSource;
 import dev.rameshnaik.einvoice.domain.InvoiceStatus;
+import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -27,6 +29,13 @@ public class InvoiceRepository {
             + "currency, net_total, vat_total, gross_total, status, uploaded_at, uploaded_by, decided_by, decided_at, "
             + "decision_comment, source";
 
+    /**
+     * The code of an extra row in the finding table that only holds the real number of problems, as its expected amount.
+     * It exists only if not all problems were kept, and never leaves this class. No rule may use this code.
+     */
+    private static final String TOTAL = "TOTAL";
+    private static final FindingReport NO_FINDINGS = new FindingReport(List.of(), 0);
+
     private final JdbcTemplate jdbc;
 
     public InvoiceRepository(JdbcTemplate jdbc) {
@@ -44,7 +53,7 @@ public class InvoiceRepository {
         return count != null && count > 0;
     }
 
-    public void save(UUID id, Invoice invoice, InvoiceStatus status, List<Finding> findings,
+    public void save(UUID id, Invoice invoice, InvoiceStatus status, FindingReport report,
                      String sha256, byte[] originalFile, Instant uploadedAt, String uploadedBy, InvoiceSource source) {
         jdbc.update("""
                 INSERT INTO invoice (id, invoice_number, seller_name, seller_tax_id, buyer_name, issue_date,
@@ -55,11 +64,18 @@ public class InvoiceRepository {
                 invoice.issueDate(), invoice.dueDate(), invoice.currency(), invoice.totals().net(),
                 invoice.totals().vat(), invoice.totals().gross(), status.name(), sha256, originalFile,
                 OffsetDateTime.ofInstant(uploadedAt, ZoneOffset.UTC), uploadedBy, source.name());
-        for (Finding finding : findings) {
-            jdbc.update("INSERT INTO finding (invoice_id, code, severity, message, expected_amount, actual_amount) "
-                            + "VALUES (?, ?, ?, ?, ?, ?)", id, finding.code(), finding.severity().name(),
-                    finding.message(), finding.expected(), finding.actual());
+        report.listed().forEach(finding -> saveFinding(id, finding));
+        if (report.truncated()) {
+            BigDecimal listed = BigDecimal.valueOf(report.listed().size());
+            saveFinding(id, new Finding(TOTAL, Finding.Severity.WARNING, "This invoice has " + report.total() + " problems. Only " + listed
+                    + " of them are listed.", BigDecimal.valueOf(report.total()), listed));
         }
+    }
+
+    private void saveFinding(UUID invoiceId, Finding finding) {
+        jdbc.update("INSERT INTO finding (invoice_id, code, severity, message, expected_amount, actual_amount) "
+                        + "VALUES (?, ?, ?, ?, ?, ?)", invoiceId, finding.code(), finding.severity().name(),
+                finding.message(), finding.expected(), finding.actual());
     }
 
     /**
@@ -77,52 +93,54 @@ public class InvoiceRepository {
     }
 
     public Optional<StoredInvoice> findById(UUID id) {
-        List<Finding> findings = findingsOf(List.of(id)).getOrDefault(id, List.of());
+        FindingReport report = reportsOf(List.of(id)).getOrDefault(id, NO_FINDINGS);
         return jdbc.query("SELECT " + COLUMNS + " FROM invoice WHERE id = ?",
-                (rs, row) -> toInvoice(rs, findings), id).stream().findFirst();
+                (rs, row) -> toInvoice(rs), id).stream().findFirst().map(invoice -> invoice.with(report));
     }
 
     /** The newest 100 invoices with their findings: always at most two queries, however many invoices there are. */
     public List<StoredInvoice> findLatest() {
-        List<UUID> ids = new ArrayList<>();
-        Map<UUID, List<Finding>> findings = new HashMap<>();
         List<StoredInvoice> latest = jdbc.query(
-                "SELECT " + COLUMNS + " FROM invoice ORDER BY uploaded_at DESC LIMIT 100", (rs, row) -> {
-                    UUID id = rs.getObject("id", UUID.class);
-                    ids.add(id);
-                    // The list is filled by the second query, below.
-                    return toInvoice(rs, findings.computeIfAbsent(id, key -> new ArrayList<>()));
-                });
-        findingsOf(ids).forEach((id, found) -> findings.get(id).addAll(found));
-        return latest;
+                "SELECT " + COLUMNS + " FROM invoice ORDER BY uploaded_at DESC LIMIT 100", (rs, row) -> toInvoice(rs));
+        Map<UUID, FindingReport> reports = reportsOf(latest.stream().map(StoredInvoice::id).toList());
+        return latest.stream().map(invoice -> invoice.with(reports.getOrDefault(invoice.id(), NO_FINDINGS))).toList();
     }
 
     /** The findings of all these invoices in one query, in the order the rules reported them. */
-    private Map<UUID, List<Finding>> findingsOf(List<UUID> invoiceIds) {
-        Map<UUID, List<Finding>> findings = new HashMap<>();
+    private Map<UUID, FindingReport> reportsOf(List<UUID> invoiceIds) {
         if (invoiceIds.isEmpty()) {
-            return findings;
+            return Map.of();
         }
+        Map<UUID, List<Finding>> findings = new HashMap<>();
+        Map<UUID, Integer> totals = new HashMap<>();
         jdbc.query("SELECT invoice_id, code, severity, message, expected_amount, actual_amount FROM finding "
                         + "WHERE invoice_id = ANY (?) ORDER BY id",
                 statement -> statement.setArray(1,
                         statement.getConnection().createArrayOf("uuid", invoiceIds.toArray())),
                 rs -> {
-                    findings.computeIfAbsent(rs.getObject("invoice_id", UUID.class), key -> new ArrayList<>())
+                    UUID id = rs.getObject("invoice_id", UUID.class);
+                    if (TOTAL.equals(rs.getString("code"))) {
+                        totals.put(id, rs.getBigDecimal("expected_amount").intValueExact());
+                        return;
+                    }
+                    findings.computeIfAbsent(id, key -> new ArrayList<>())
                             .add(new Finding(rs.getString("code"), Finding.Severity.valueOf(rs.getString("severity")),
                                     rs.getString("message"), rs.getBigDecimal("expected_amount"),
                                     rs.getBigDecimal("actual_amount")));
                 });
-        return findings;
+        Map<UUID, FindingReport> reports = new HashMap<>();
+        findings.forEach((id, listed) ->
+                reports.put(id, new FindingReport(listed, totals.getOrDefault(id, listed.size()))));
+        return reports;
     }
 
-    private static StoredInvoice toInvoice(ResultSet rs, List<Finding> findings) throws SQLException {
+    private static StoredInvoice toInvoice(ResultSet rs) throws SQLException {
         return new StoredInvoice(rs.getObject("id", UUID.class), rs.getString("invoice_number"),
                 rs.getString("seller_name"), rs.getString("buyer_name"),
                 rs.getObject("issue_date", LocalDate.class), rs.getObject("due_date", LocalDate.class),
                 rs.getString("currency"), rs.getBigDecimal("net_total"), rs.getBigDecimal("vat_total"),
                 rs.getBigDecimal("gross_total"), InvoiceStatus.valueOf(rs.getString("status")),
-                rs.getObject("uploaded_at", OffsetDateTime.class).toInstant(), findings,
+                rs.getObject("uploaded_at", OffsetDateTime.class).toInstant(), List.of(), 0,
                 rs.getString("uploaded_by"), rs.getString("decided_by"), instant(rs, "decided_at"),
                 rs.getString("decision_comment"), InvoiceSource.valueOf(rs.getString("source")));
     }

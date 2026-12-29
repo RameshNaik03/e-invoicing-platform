@@ -7,6 +7,7 @@ import java.io.UncheckedIOException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import org.apache.pdfbox.cos.COSArray;
 import org.apache.pdfbox.cos.COSDictionary;
 import org.apache.pdfbox.cos.COSName;
@@ -76,6 +77,24 @@ public final class TestPdfs {
     /** One attachment, compressed with FlateDecode like a real ZUGFeRD file. */
     public static byte[] withAttachment(String name, byte[] content) {
         return withAttachments(Map.of(name, content), COSName.FLATE_DECODE);
+    }
+
+    /** A genuine but large ZUGFeRD PDF: many pages, and a second attachment that cannot be compressed. */
+    public static byte[] large(byte[] xml, int pages, int extraBytes) {
+        try (PDDocument document = page(SAMPLE_PAGE)) {
+            for (int i = 1; i < pages; i++) {
+                document.addPage(new PDPage(PDRectangle.A4));
+            }
+            byte[] scan = new byte[extraBytes];
+            new Random(1).nextBytes(scan);
+            Map<String, byte[]> attachments = new LinkedHashMap<>();
+            attachments.put("factur-x.xml", xml);
+            attachments.put("scan.bin", scan);
+            attach(document, attachments, COSName.FLATE_DECODE);
+            return save(document);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     /** Attachments in the given order, each stored with the given filter (null for none). */

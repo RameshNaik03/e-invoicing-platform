@@ -62,6 +62,7 @@ export function invoice(overrides: Partial<Invoice> = {}): Invoice {
     status: 'READY_FOR_APPROVAL',
     uploadedAt: '2026-12-25T10:00:00Z',
     findings: [],
+    problemCount: overrides.findings?.length ?? 0,
     uploadedBy: 'anna',
     decidedBy: null,
     decidedAt: null,

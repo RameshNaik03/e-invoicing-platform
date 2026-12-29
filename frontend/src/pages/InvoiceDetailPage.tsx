@@ -16,7 +16,7 @@ function inPlainWords(event: AuditEvent, invoice: Invoice): string {
   switch (event.action) {
     case 'INVOICE_UPLOADED':
       // The findings are saved with the upload and never change, so this is what was found at that moment.
-      return `Uploaded, ${invoice.findings.length === 0 ? 'no problems' : problemCount(invoice.findings)} found`;
+      return `Uploaded, ${invoice.findings.length === 0 ? 'no problems' : problemCount(invoice.problemCount)} found`;
     case 'INVOICE_APPROVED':
       return `Approved${reason}`;
     case 'INVOICE_REJECTED':
@@ -91,7 +91,7 @@ export function InvoiceDetailPage({ me, id, aiEnabled, demo = null }: Props) {
       )}
 
       <div className="halves">
-        <ChecksPanel findings={invoice.findings} currency={invoice.currency}>
+        <ChecksPanel findings={invoice.findings} total={invoice.problemCount} currency={invoice.currency}>
           {demo ? (
             <ExampleExplanation findings={invoice.findings} />
           ) : (

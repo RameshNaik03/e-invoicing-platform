@@ -16,8 +16,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
  * A browser session remembers who logged in. If an admin disables that user later, the session must stop working
- * at once, not when it times out. So every request that comes with a session checks the account again (one small
- * query). Basic requests need no check: their password is checked against the database on every request anyway.
+ * at once, not when it times out. So every request with a logged-in user checks the account again (one small query).
+ * There is no exception for requests with an Authorization header: the header proves nothing by itself. Spring ignores
+ * one it cannot read, and also a Basic one that names the user of the session, and then the session decides.
  * <p>
  * Created in SecurityConfig, not a @Component, so Spring Boot does not also run it outside the security chain.
  */
@@ -32,14 +33,16 @@ class DisabledUserSessionFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        HttpSession session = request.getSession(false);
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (session != null && request.getHeader("Authorization") == null && authentication != null
-                && authentication.isAuthenticated() && !(authentication instanceof AnonymousAuthenticationToken)) {
+        if (authentication != null && authentication.isAuthenticated()
+                && !(authentication instanceof AnonymousAuthenticationToken)) {
             boolean stillAllowed = users.find(authentication.getName()).map(UserRepository.StoredUser::enabled)
                     .orElse(false);
             if (!stillAllowed) {
-                session.invalidate();
+                HttpSession session = request.getSession(false);
+                if (session != null) {
+                    session.invalidate();
+                }
                 SecurityContextHolder.clearContext();
                 response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                 response.setContentType(MediaType.APPLICATION_JSON_VALUE);

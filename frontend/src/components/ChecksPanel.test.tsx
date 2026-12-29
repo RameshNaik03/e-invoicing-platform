@@ -36,6 +36,16 @@ describe('ChecksPanel', () => {
     expect(screen.queryByText('Should be')).toBeNull();
   });
 
+  it('gives the real number of problems and says that the list is shortened', () => {
+    render(<ChecksPanel findings={[finding('LINE-03'), finding('BR-CO-14')]} total={9000} currency="EUR" />);
+    expect(screen.getByText('6 checks, 9000 problems')).toBeTruthy();
+    expect(screen.getByText(/Only 2 of 9000 problems are listed here/)).toBeTruthy();
+    cleanup();
+
+    render(<ChecksPanel findings={[finding('LINE-03')]} total={1} currency="EUR" />);
+    expect(screen.queryByText(/Shortened list/)).toBeNull();
+  });
+
   it('shows an amount of zero', () => {
     render(<ChecksPanel findings={[finding('BR-CO-14', { actual: 0, expected: 190 })]} currency="EUR" />);
     expect(screen.getByText('On the invoice').nextElementSibling?.textContent).toBe(money(0, 'EUR'));
