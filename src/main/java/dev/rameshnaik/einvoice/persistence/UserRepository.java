@@ -8,16 +8,17 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
-/** Users and their roles. Users are never deleted, only disabled, so the audit log always names a real account. */
+/** Users, their roles and their company. Users are never deleted, only disabled, so the audit log always names a real account. */
 @Repository
 public class UserRepository {
 
     /** A user as stored. The password hash never leaves the server: the API uses UserSummary. */
     public record StoredUser(String username, String passwordHash, boolean enabled, Set<Role> roles,
-                             Instant createdAt) {
+                             Instant createdAt, UUID companyId) {
     }
 
     private final JdbcTemplate jdbc;
@@ -32,9 +33,10 @@ public class UserRepository {
     }
 
     /** Throws DuplicateKeyException if the username is taken. */
-    public void create(String username, String passwordHash, Set<Role> roles, Instant createdAt) {
-        jdbc.update("INSERT INTO app_user (username, password_hash, enabled, created_at) VALUES (?, ?, TRUE, ?)",
-                username, passwordHash, OffsetDateTime.ofInstant(createdAt, ZoneOffset.UTC));
+    public void create(UUID companyId, String username, String passwordHash, Set<Role> roles, Instant createdAt) {
+        jdbc.update("INSERT INTO app_user (username, password_hash, enabled, created_at, company_id) "
+                + "VALUES (?, ?, TRUE, ?, ?)",
+                username, passwordHash, OffsetDateTime.ofInstant(createdAt, ZoneOffset.UTC), companyId);
         for (Role role : roles) {
             jdbc.update("INSERT INTO app_user_role (username, role) VALUES (?, ?)", username, role.name());
         }
@@ -46,27 +48,31 @@ public class UserRepository {
                 passwordHash, username) == 1;
     }
 
-    public boolean disable(String username) {
-        return jdbc.update("UPDATE app_user SET enabled = FALSE WHERE username = ?", username) == 1;
+    public boolean disable(UUID companyId, String username) {
+        return jdbc.update("UPDATE app_user SET enabled = FALSE WHERE username = ? AND company_id = ?",
+                username, companyId) == 1;
     }
 
     /**
+     * In any company, because a username exists only once and the login does not ask for a company.
      * One query for the user and the roles. A second query for each row would need a second connection while the first
      * is still in use, and simultaneous requests could then block each other for good.
      */
     public Optional<StoredUser> find(String username) {
         return jdbc.query("""
-                SELECT username, password_hash, enabled, created_at,
+                SELECT username, password_hash, enabled, created_at, company_id,
                     ARRAY(SELECT role FROM app_user_role r WHERE r.username = u.username) AS roles
                 FROM app_user u WHERE username = ?
                 """, (rs, row) -> new StoredUser(rs.getString("username"), rs.getString("password_hash"),
                         rs.getBoolean("enabled"), roles((String[]) rs.getArray("roles").getArray()),
-                        rs.getObject("created_at", OffsetDateTime.class).toInstant()), username)
+                        rs.getObject("created_at", OffsetDateTime.class).toInstant(),
+                        rs.getObject("company_id", UUID.class)), username)
                 .stream().findFirst();
     }
 
-    public List<StoredUser> findAll() {
-        List<String> names = jdbc.queryForList("SELECT username FROM app_user ORDER BY username", String.class);
+    public List<StoredUser> findAll(UUID companyId) {
+        List<String> names = jdbc.queryForList("SELECT username FROM app_user WHERE company_id = ? ORDER BY username",
+                String.class, companyId);
         return names.stream().map(name -> find(name).orElseThrow()).toList();
     }
 

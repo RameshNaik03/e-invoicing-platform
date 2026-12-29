@@ -19,6 +19,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * at once, not when it times out. So every request with a logged-in user checks the account again (one small query).
  * There is no exception for requests with an Authorization header: the header proves nothing by itself. Spring ignores
  * one it cannot read, and also a Basic one that names the user of the session, and then the session decides.
+ * A session also ends if the account now belongs to another company than when it logged in.
  * <p>
  * Created in SecurityConfig, not a @Component, so Spring Boot does not also run it outside the security chain.
  */
@@ -36,7 +37,9 @@ class DisabledUserSessionFilter extends OncePerRequestFilter {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication != null && authentication.isAuthenticated()
                 && !(authentication instanceof AnonymousAuthenticationToken)) {
-            boolean stillAllowed = users.find(authentication.getName()).map(UserRepository.StoredUser::enabled)
+            boolean stillAllowed = users.find(authentication.getName())
+                    .map(user -> user.enabled() && authentication.getPrincipal() instanceof CompanyUser loggedIn
+                            && loggedIn.getActor().companyId().equals(user.companyId()))
                     .orElse(false);
             if (!stillAllowed) {
                 HttpSession session = request.getSession(false);

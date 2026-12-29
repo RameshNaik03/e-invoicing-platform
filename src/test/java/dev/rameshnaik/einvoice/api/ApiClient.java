@@ -2,6 +2,7 @@ package dev.rameshnaik.einvoice.api;
 
 import dev.rameshnaik.einvoice.Samples;
 import dev.rameshnaik.einvoice.domain.Role;
+import dev.rameshnaik.einvoice.persistence.CompanyRepository;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
@@ -14,6 +15,7 @@ import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -28,7 +30,13 @@ final class ApiClient {
     static final String UPLOADER_AND_APPROVER = "it-both";
     static final String ADMIN = "it-admin";
 
+    /** Has every role, so only the company can stop this user. */
+    static final String OTHER_ALL_ROLES = "it-other-all";
+    static final String OTHER_UPLOADER = "it-other-uploader";
+    static final UUID OTHER_COMPANY = UUID.fromString("00000000-0000-0000-0000-0000000000b2");
+
     private static final Map<String, Set<Role>> TEST_USERS = new LinkedHashMap<>();
+    private static final Map<String, Set<Role>> OTHER_USERS = new LinkedHashMap<>();
     private static final String BOUNDARY = "test-boundary";
     private static String passwordHash;
 
@@ -38,6 +46,8 @@ final class ApiClient {
         TEST_USERS.put(APPROVER_2, EnumSet.of(Role.APPROVER));
         TEST_USERS.put(UPLOADER_AND_APPROVER, EnumSet.of(Role.UPLOADER, Role.APPROVER));
         TEST_USERS.put(ADMIN, EnumSet.of(Role.ADMIN));
+        OTHER_USERS.put(OTHER_ALL_ROLES, EnumSet.allOf(Role.class));
+        OTHER_USERS.put(OTHER_UPLOADER, EnumSet.of(Role.UPLOADER));
     }
 
     private final HttpClient http = HttpClient.newHttpClient();
@@ -55,15 +65,26 @@ final class ApiClient {
         if (passwordHash == null) {
             passwordHash = encoder.encode(PASSWORD);
         }
-        for (Map.Entry<String, Set<Role>> user : TEST_USERS.entrySet()) {
-            jdbc.update("""
-                    INSERT INTO app_user (username, password_hash, enabled, created_at) VALUES (?, ?, TRUE, now())
-                    ON CONFLICT (username) DO UPDATE SET password_hash = EXCLUDED.password_hash, enabled = TRUE
-                    """, user.getKey(), passwordHash);
-            jdbc.update("DELETE FROM app_user_role WHERE username = ?", user.getKey());
-            for (Role role : user.getValue()) {
-                jdbc.update("INSERT INTO app_user_role (username, role) VALUES (?, ?)", user.getKey(), role.name());
-            }
+        TEST_USERS.forEach((username, roles) -> ensureUser(jdbc, username, roles, CompanyRepository.DEFAULT_COMPANY));
+    }
+
+    /** The users of a second company, for tests that try to reach the data of the first one. */
+    static void ensureOtherCompany(JdbcTemplate jdbc, PasswordEncoder encoder) {
+        ensureTestUsers(jdbc, encoder);
+        jdbc.update("INSERT INTO company (id, name) VALUES (?, 'Integration test, other company') ON CONFLICT DO NOTHING",
+                OTHER_COMPANY);
+        OTHER_USERS.forEach((username, roles) -> ensureUser(jdbc, username, roles, OTHER_COMPANY));
+    }
+
+    private static void ensureUser(JdbcTemplate jdbc, String username, Set<Role> roles, UUID company) {
+        jdbc.update("""
+                INSERT INTO app_user (username, password_hash, enabled, created_at, company_id)
+                VALUES (?, ?, TRUE, now(), ?)
+                ON CONFLICT (username) DO UPDATE SET password_hash = EXCLUDED.password_hash, enabled = TRUE
+                """, username, passwordHash, company);
+        jdbc.update("DELETE FROM app_user_role WHERE username = ?", username);
+        for (Role role : roles) {
+            jdbc.update("INSERT INTO app_user_role (username, role) VALUES (?, ?)", username, role.name());
         }
     }
 
@@ -136,7 +157,10 @@ final class ApiClient {
     }
 
     private static HttpRequest.Builder as(String user, String password, HttpRequest.Builder builder) {
-        String credentials = Base64.getEncoder().encodeToString((user + ":" + password).getBytes(StandardCharsets.UTF_8));
-        return builder.header("Authorization", "Basic " + credentials);
+        return builder.header("Authorization", basic(user, password));
+    }
+
+    static String basic(String user, String password) {
+        return "Basic " + Base64.getEncoder().encodeToString((user + ":" + password).getBytes(StandardCharsets.UTF_8));
     }
 }

@@ -1,6 +1,8 @@
 package dev.rameshnaik.einvoice.api;
 
+import dev.rameshnaik.einvoice.domain.Actor;
 import dev.rameshnaik.einvoice.domain.AuditEvent;
+import dev.rameshnaik.einvoice.security.CurrentActor;
 import dev.rameshnaik.einvoice.service.AuditService;
 import java.util.List;
 import org.springframework.security.core.Authentication;
@@ -37,7 +39,7 @@ public class AccountController {
     }
 
     @GetMapping("/api/audit-events")
-    public List<AuditEvent> auditEvents() {
-        return auditService.latest();
+    public List<AuditEvent> auditEvents(@CurrentActor Actor admin) {
+        return auditService.latest(admin);
     }
 }

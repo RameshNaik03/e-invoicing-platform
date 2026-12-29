@@ -39,3 +39,8 @@ app:
     # Creates the first admin when there are no users yet. Leave empty afterwards.
     username: ${BOOTSTRAP_ADMIN_USERNAME:}
     password: ${BOOTSTRAP_ADMIN_PASSWORD:}
+  new-company:
+    # Creates another company with its first admin at the next start. Leave empty afterwards.
+    name: ${NEW_COMPANY_NAME:}
+    admin-username: ${NEW_COMPANY_ADMIN_USERNAME:}
+    admin-password: ${NEW_COMPANY_ADMIN_PASSWORD:}

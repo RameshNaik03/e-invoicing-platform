@@ -1,5 +1,6 @@
 package dev.rameshnaik.einvoice.api;
 
+import static dev.rameshnaik.einvoice.persistence.CompanyRepository.DEFAULT_COMPANY;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -95,7 +96,7 @@ class InvoiceApiIT {
         upload("same-number.xml");
         assertEquals(2, queriesForTheList(4));
 
-        List<StoredInvoice> latest = new InvoiceRepository(jdbc).findLatest();
+        List<StoredInvoice> latest = new InvoiceRepository(jdbc).findLatest(DEFAULT_COMPANY);
         assertEquals(List.of("DUP-01", "", "BR-02 BR-DE-15 BR-CO-25", "BR-CO-17"), latest.stream()
                 .map(invoice -> String.join(" ", invoice.findings().stream().map(Finding::code).toList())).toList(),
                 "every invoice has its own findings, in order");
@@ -117,7 +118,7 @@ class InvoiceApiIT {
                         });
             }
         };
-        assertEquals(invoices, new InvoiceRepository(new JdbcTemplate(counting)).findLatest().size());
+        assertEquals(invoices, new InvoiceRepository(new JdbcTemplate(counting)).findLatest(DEFAULT_COMPANY).size());
         return statements.get();
     }
 

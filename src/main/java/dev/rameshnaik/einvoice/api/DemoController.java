@@ -1,9 +1,10 @@
 package dev.rameshnaik.einvoice.api;
 
+import dev.rameshnaik.einvoice.domain.Actor;
 import dev.rameshnaik.einvoice.persistence.StoredInvoice;
+import dev.rameshnaik.einvoice.security.CurrentActor;
 import dev.rameshnaik.einvoice.service.DemoSamples;
 import java.net.URI;
-import java.security.Principal;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -23,8 +24,8 @@ public class DemoController {
     }
 
     @PostMapping("/api/demo/invoices")
-    public ResponseEntity<StoredInvoice> create(@RequestBody SampleRequest request, Principal user) {
-        StoredInvoice saved = samples.create(request.kind(), user.getName());
+    public ResponseEntity<StoredInvoice> create(@RequestBody SampleRequest request, @CurrentActor Actor user) {
+        StoredInvoice saved = samples.create(request.kind(), user);
         return ResponseEntity.created(URI.create("/api/invoices/" + saved.id())).body(saved);
     }
 }

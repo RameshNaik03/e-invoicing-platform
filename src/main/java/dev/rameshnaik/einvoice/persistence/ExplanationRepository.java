@@ -1,6 +1,7 @@
 package dev.rameshnaik.einvoice.persistence;
 
 import dev.rameshnaik.einvoice.ai.Explanation;
+import dev.rameshnaik.einvoice.domain.Actor;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -25,25 +26,26 @@ public class ExplanationRepository {
         this.jdbc = jdbc;
     }
 
-    public Optional<StoredExplanation> find(UUID invoiceId) {
+    public Optional<StoredExplanation> find(UUID companyId, UUID invoiceId) {
         return jdbc.query("""
                 SELECT invoice_id, what_is_wrong, likely_cause, what_to_do, model, created_by, created_at
-                FROM invoice_explanation WHERE invoice_id = ?
+                FROM invoice_explanation WHERE invoice_id = ? AND company_id = ?
                 """, (rs, row) -> new StoredExplanation(rs.getObject("invoice_id", UUID.class),
                 rs.getString("what_is_wrong"), rs.getString("likely_cause"), rs.getString("what_to_do"),
                 rs.getString("model"), rs.getString("created_by"),
-                rs.getObject("created_at", OffsetDateTime.class).toInstant()), invoiceId).stream().findFirst();
+                rs.getObject("created_at", OffsetDateTime.class).toInstant()), invoiceId, companyId).stream().findFirst();
     }
 
     /** False if another request saved an explanation first; the first one is kept. */
-    public boolean save(UUID invoiceId, Explanation explanation, String model, String createdBy, Instant createdAt) {
+    public boolean save(UUID invoiceId, Explanation explanation, String model, Actor createdBy, Instant createdAt) {
         try {
             jdbc.update("""
                     INSERT INTO invoice_explanation (invoice_id, what_is_wrong, likely_cause, what_to_do, model,
-                        created_by, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                        created_by, created_at, company_id)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                     """, invoiceId, explanation.whatIsWrong(), explanation.likelyCause(), explanation.whatToDo(),
-                    model, createdBy, OffsetDateTime.ofInstant(createdAt, ZoneOffset.UTC));
+                    model, createdBy.username(), OffsetDateTime.ofInstant(createdAt, ZoneOffset.UTC),
+                    createdBy.companyId());
             return true;
         } catch (DuplicateKeyException e) {
             return false;

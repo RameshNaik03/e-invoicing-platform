@@ -136,6 +136,7 @@ The image runs as a normal user (not root), listens on `PORT` (default 8080) and
 | `DATABASE_URL` | `postgresql://user:password@host:port/name`, as cloud platforms give it. Or the three below |
 | `DB_URL`, `DB_USER`, `DB_PASSWORD` | `jdbc:postgresql://host:port/name` and the login. They win over `DATABASE_URL` |
 | `BOOTSTRAP_ADMIN_USERNAME`, `BOOTSTRAP_ADMIN_PASSWORD` | The first admin, only while there are no users |
+| `NEW_COMPANY_NAME`, `NEW_COMPANY_ADMIN_USERNAME`, `NEW_COMPANY_ADMIN_PASSWORD` | Another company with its first admin, see [Companies](#companies) |
 | `DEMO_MODE`, `DEMO_PASSWORD`, `DEMO_SAMPLES_PER_HOUR` | A public demo, see [Live demo](#live-demo) |
 | `AI_ENABLED`, `AI_MODEL`, `ANTHROPIC_API_KEY` | AI help, see [AI help](#ai-help). Off by default |
 | `PORT` | The port inside the container, default 8080 |
@@ -183,7 +184,7 @@ passwords for one username within 15 minutes, every login with that username get
 
 | Request | Who | Answer |
 |---|---|---|
-| `POST /api/invoices` with form field `file` | UPLOADER | 201 saved, 400 unreadable file, 409 same file uploaded before |
+| `POST /api/invoices` with form field `file` | UPLOADER | 201 saved, 400 unreadable file, 409 same file uploaded before in your company |
 | `POST /api/demo/invoices` with `{"kind": "CORRECT"}`, `"WRONG_VAT"` or `"MISSING_FIELDS"` | `demo-uploader` | Only on a demo server: 201 a new sample invoice, 429 with `Retry-After` when the hourly limit is reached. 404 everywhere else |
 | `GET /api/invoices` | any user | The newest 100 invoices with their problems. A problem found by comparing two amounts also has `expected` and `actual` |
 | `GET /api/invoices/{id}` | any user | One invoice with its problems, or 404 |
@@ -220,7 +221,7 @@ An invoice with mistakes is still saved, with status `NEEDS_REVIEW`, because an 
 |---|---|
 | `UPLOADER` | Upload invoices, view invoices |
 | `APPROVER` | View invoices, approve or reject them |
-| `ADMIN` | Create and disable users, read the whole audit log |
+| `ADMIN` | Create and disable the users of the company, read its audit log |
 
 A user can have several roles. There is no self-registration: an admin creates every account.
 
@@ -238,12 +239,37 @@ upload -> READY_FOR_APPROVAL --approve (comment optional)----> APPROVED
   only succeeds if the status is still the one the rules were checked against.
 - The rules are plain Java in `ApprovalPolicy`, tested without Spring or a database.
 
+## Companies
+
+Several companies can use one server. Every user belongs to exactly one, and sees only its invoices, files, drafts,
+AI explanations, users and audit events. Inside a company, the roles above decide who may do what.
+
+- **Never from the request.** The company comes from the account that is logged in. No address, header or form field can
+  choose another one.
+- **Another company's id does not exist.** It gets the same 404 as an id that was never used.
+- **Duplicates count per company.** The same file or invoice number in another company causes no error and no warning.
+- **Checked twice.** Every query asks for the company, and the database itself refuses an uploader, approver or AI
+  draft from another company.
+- **Usernames exist once on the whole server**, because the login does not ask for a company.
+
+At first there is one company, `Default Company`, which also holds everything from before there were companies. There
+is no request that creates another one. Set these variables, start the app once, and then remove them:
+
+```
+$env:NEW_COMPANY_NAME = "Example GmbH"
+$env:NEW_COMPANY_ADMIN_USERNAME = "example-admin"
+$env:NEW_COMPANY_ADMIN_PASSWORD = "choose-a-long-password"
+```
+
+The log says whether it worked. The new admin then creates the other users of that company.
+
 ## Audit log
 
 Every upload, approval, rejection, new user, disabled user and failed or blocked login is written to `audit_event`, with who,
 when and which invoice. Each event is saved in the same transaction as the change, so there is never a change without
 its record. The table is **append-only**: a database trigger refuses `UPDATE`, `DELETE` and `TRUNCATE`, so even a bug
-in the app cannot change history.
+in the app cannot change history. A failed login with a username that does not exist belongs to no company, so it is
+stored but no admin sees it in the app.
 
 AI help adds three events: `INVOICE_EXPLAINED_BY_AI`, `PDF_READ_BY_AI` and `DRAFT_DISCARDED`. When a draft is
 confirmed, the upload event says which model read it, who confirmed it and which fields the person changed.

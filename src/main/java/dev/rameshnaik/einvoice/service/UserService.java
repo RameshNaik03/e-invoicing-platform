@@ -2,9 +2,11 @@ package dev.rameshnaik.einvoice.service;
 
 import dev.rameshnaik.einvoice.domain.ActionRefusedException;
 import dev.rameshnaik.einvoice.domain.ActionRefusedException.Reason;
+import dev.rameshnaik.einvoice.domain.Actor;
 import dev.rameshnaik.einvoice.domain.AuditAction;
 import dev.rameshnaik.einvoice.domain.Role;
 import dev.rameshnaik.einvoice.persistence.AuditLog;
+import dev.rameshnaik.einvoice.persistence.CompanyRepository;
 import dev.rameshnaik.einvoice.persistence.UserRepository;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -17,7 +19,10 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Creates and disables users. There is no self-registration: an admin creates every account. */
+/**
+ * Creates and disables users. There is no self-registration: an admin creates every account, always in their own
+ * company. Users of other companies do not exist for them.
+ */
 @Service
 public class UserService {
 
@@ -29,19 +34,23 @@ public class UserService {
     static final int MIN_PASSWORD_LENGTH = 12;
     /** BCrypt only uses the first 72 bytes of a password, so longer ones are refused instead of cut silently. */
     static final int MAX_PASSWORD_BYTES = 72;
+    static final int MAX_COMPANY_NAME_LENGTH = 200;
 
+    private final CompanyRepository companies;
     private final UserRepository users;
     private final AuditLog auditLog;
     private final PasswordEncoder passwordEncoder;
 
-    public UserService(UserRepository users, AuditLog auditLog, PasswordEncoder passwordEncoder) {
+    public UserService(CompanyRepository companies, UserRepository users, AuditLog auditLog,
+                       PasswordEncoder passwordEncoder) {
+        this.companies = companies;
         this.users = users;
         this.auditLog = auditLog;
         this.passwordEncoder = passwordEncoder;
     }
 
     @Transactional
-    public UserSummary create(String username, String password, Set<Role> roles, String actor) {
+    public UserSummary create(String username, String password, Set<Role> roles, Actor actor) {
         if (username == null || !USERNAME.matcher(username).matches()) {
             throw new ActionRefusedException(Reason.INVALID_INPUT,
                     "The username must be 3 to 50 characters: lower-case letters, digits, dot, dash or underscore.");
@@ -59,7 +68,7 @@ public class UserService {
         }
         Set<Role> copy = EnumSet.copyOf(roles);
         try {
-            users.create(username, passwordEncoder.encode(password), copy, Instant.now());
+            users.create(actor.companyId(), username, passwordEncoder.encode(password), copy, Instant.now());
         } catch (DuplicateKeyException e) {
             throw new ActionRefusedException(Reason.CONFLICT, "The username " + username + " is already taken.");
         }
@@ -69,20 +78,20 @@ public class UserService {
 
     /** A disabled user can no longer log in. Their name stays in the audit log and on their invoices. */
     @Transactional
-    public UserSummary disable(String username, String actor) {
-        if (username.equals(actor)) {
+    public UserSummary disable(String username, Actor actor) {
+        if (username.equals(actor.username())) {
             throw new ActionRefusedException(Reason.INVALID_INPUT,
                     "You cannot disable your own account. Ask another admin.");
         }
-        if (!users.disable(username)) {
+        if (!users.disable(actor.companyId(), username)) {
             throw new ActionRefusedException(Reason.NOT_FOUND, "There is no user " + username + ".");
         }
         auditLog.record(actor, AuditAction.USER_DISABLED, null, "User " + username);
         return summary(username);
     }
 
-    public List<UserSummary> list() {
-        return users.findAll().stream()
+    public List<UserSummary> list(Actor actor) {
+        return users.findAll(actor.companyId()).stream()
                 .map(user -> new UserSummary(user.username(), user.roles(), user.enabled(), user.createdAt()))
                 .toList();
     }
@@ -95,7 +104,7 @@ public class UserService {
     public String ensureDemoUser(String username, String password, Set<Role> roles) {
         var stored = users.find(username);
         if (stored.isEmpty()) {
-            create(username, password, roles, "demo-setup");
+            create(username, password, roles, new Actor("demo-setup", CompanyRepository.DEFAULT_COMPANY));
             return "created";
         }
         if (stored.get().enabled() && passwordEncoder.matches(password, stored.get().passwordHash())) {
@@ -111,7 +120,33 @@ public class UserService {
         if (!users.isEmpty()) {
             return false;
         }
-        create(username, password, EnumSet.of(Role.ADMIN), "bootstrap");
+        create(username, password, EnumSet.of(Role.ADMIN), new Actor("bootstrap", CompanyRepository.DEFAULT_COMPANY));
+        return true;
+    }
+
+    public boolean noUsers() {
+        return users.isEmpty();
+    }
+
+    /**
+     * Creates another company with its first admin, both or none. Returns false if the company already exists. Only
+     * called at the start of the app, see NewCompany: no request may reach this.
+     */
+    @Transactional
+    public boolean createCompany(String name, String adminUsername, String adminPassword) {
+        String stripped = name.strip();
+        if (stripped.isEmpty() || stripped.length() > MAX_COMPANY_NAME_LENGTH) {
+            throw new ActionRefusedException(Reason.INVALID_INPUT,
+                    "The company name must be 1 to " + MAX_COMPANY_NAME_LENGTH + " characters long.");
+        }
+        if (users.isEmpty()) {
+            throw new ActionRefusedException(Reason.CONFLICT, "Create the first admin with BOOTSTRAP_ADMIN_* first.");
+        }
+        if (companies.exists(stripped)) {
+            return false;
+        }
+        create(adminUsername, adminPassword, EnumSet.of(Role.ADMIN),
+                new Actor("new-company-setup", companies.create(stripped)));
         return true;
     }
 

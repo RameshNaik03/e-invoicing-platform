@@ -1,12 +1,13 @@
 package dev.rameshnaik.einvoice.api;
 
+import dev.rameshnaik.einvoice.domain.Actor;
 import dev.rameshnaik.einvoice.domain.ApprovalPolicy.Decision;
 import dev.rameshnaik.einvoice.domain.AuditEvent;
 import dev.rameshnaik.einvoice.persistence.StoredInvoice;
+import dev.rameshnaik.einvoice.security.CurrentActor;
 import dev.rameshnaik.einvoice.service.InvoiceService;
 import java.io.IOException;
 import java.net.URI;
-import java.security.Principal;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.ContentDisposition;
@@ -42,32 +43,32 @@ public class InvoiceController {
     }
 
     @PostMapping
-    public ResponseEntity<StoredInvoice> upload(@RequestParam("file") MultipartFile file, Principal user)
+    public ResponseEntity<StoredInvoice> upload(@RequestParam("file") MultipartFile file, @CurrentActor Actor user)
             throws IOException {
-        StoredInvoice saved = service.upload(file::getBytes, user.getName());
+        StoredInvoice saved = service.upload(file::getBytes, user);
         return ResponseEntity.created(URI.create("/api/invoices/" + saved.id())).body(saved);
     }
 
     @GetMapping
-    public List<StoredInvoice> latest() {
-        return service.latest();
+    public List<StoredInvoice> latest(@CurrentActor Actor user) {
+        return service.latest(user);
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<StoredInvoice> byId(@PathVariable("id") UUID id) {
-        return service.find(id).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.notFound().build());
+    public ResponseEntity<StoredInvoice> byId(@PathVariable("id") UUID id, @CurrentActor Actor user) {
+        return service.find(id, user).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.notFound().build());
     }
 
     @PostMapping("/{id}/approve")
     public StoredInvoice approve(@PathVariable("id") UUID id,
-                                 @RequestBody(required = false) ApproveRequest request, Principal user) {
-        return service.decide(id, user.getName(), Decision.APPROVE, request == null ? null : request.comment());
+                                 @RequestBody(required = false) ApproveRequest request, @CurrentActor Actor user) {
+        return service.decide(id, user, Decision.APPROVE, request == null ? null : request.comment());
     }
 
     @PostMapping("/{id}/reject")
     public StoredInvoice reject(@PathVariable("id") UUID id,
-                                @RequestBody(required = false) RejectRequest request, Principal user) {
-        return service.decide(id, user.getName(), Decision.REJECT, request == null ? null : request.reason());
+                                @RequestBody(required = false) RejectRequest request, @CurrentActor Actor user) {
+        return service.decide(id, user, Decision.REJECT, request == null ? null : request.reason());
     }
 
     /**
@@ -75,8 +76,8 @@ public class InvoiceController {
      * never renders it as a page. nosniff and the fixed type make sure it is only treated as what it is.
      */
     @GetMapping("/{id}/file")
-    public ResponseEntity<byte[]> originalFile(@PathVariable("id") UUID id) {
-        byte[] file = service.originalFile(id);
+    public ResponseEntity<byte[]> originalFile(@PathVariable("id") UUID id, @CurrentActor Actor user) {
+        byte[] file = service.originalFile(id, user);
         boolean pdf = InvoiceService.isPdf(file);
         ContentDisposition disposition = (pdf ? ContentDisposition.inline() : ContentDisposition.attachment())
                 .filename("invoice-" + id + (pdf ? ".pdf" : ".xml")).build();
@@ -88,7 +89,7 @@ public class InvoiceController {
     }
 
     @GetMapping("/{id}/history")
-    public List<AuditEvent> history(@PathVariable("id") UUID id) {
-        return service.history(id);
+    public List<AuditEvent> history(@PathVariable("id") UUID id, @CurrentActor Actor user) {
+        return service.history(id, user);
     }
 }

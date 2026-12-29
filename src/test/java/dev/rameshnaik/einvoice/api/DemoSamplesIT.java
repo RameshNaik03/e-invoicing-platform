@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.rameshnaik.einvoice.TestPdfs;
+import dev.rameshnaik.einvoice.persistence.CompanyRepository;
 import dev.rameshnaik.einvoice.service.DemoMode;
 import java.net.http.HttpResponse;
 import java.util.ArrayList;
@@ -77,7 +78,8 @@ class DemoSamplesIT {
 
         UUID old = UUID.randomUUID();
         jdbc.update("INSERT INTO invoice_draft (id, status, file_sha256, original_file, extracted, model, created_by, "
-                + "created_at) VALUES (?, 'OPEN', 'x', ?, '{}', 'test', ?, now())", old, pdf, ApiClient.UPLOADER);
+                + "created_at, company_id) VALUES (?, 'OPEN', 'x', ?, '{}', 'test', ?, now(), ?)", old, pdf,
+                ApiClient.UPLOADER, CompanyRepository.DEFAULT_COMPANY);
         String path = "/api/drafts/" + old;
         assertRefused(api.get(ApiClient.UPLOADER, path));
         assertRefused(api.get(ApiClient.UPLOADER, path + "/file"));

@@ -1,5 +1,6 @@
 package dev.rameshnaik.einvoice.persistence;
 
+import dev.rameshnaik.einvoice.domain.Actor;
 import dev.rameshnaik.einvoice.domain.AuditAction;
 import dev.rameshnaik.einvoice.domain.AuditEvent;
 import java.sql.ResultSet;
@@ -29,19 +30,30 @@ public class AuditLog {
     }
 
     /** Joins the caller's transaction, so the change and its audit event are saved together or not at all. */
-    public void record(String actor, AuditAction action, UUID invoiceId, String details) {
-        jdbc.update("INSERT INTO audit_event (occurred_at, actor, action, invoice_id, details) VALUES (?, ?, ?, ?, ?)",
-                OffsetDateTime.ofInstant(Instant.now(), ZoneOffset.UTC), shorten(actor), action.name(), invoiceId,
-                shorten(details));
+    public void record(Actor actor, AuditAction action, UUID invoiceId, String details) {
+        jdbc.update("INSERT INTO audit_event (occurred_at, actor, action, invoice_id, details, company_id) "
+                        + "VALUES (?, ?, ?, ?, ?, ?)",
+                OffsetDateTime.ofInstant(Instant.now(), ZoneOffset.UTC), shorten(actor.username()), action.name(),
+                invoiceId, shorten(details), actor.companyId());
     }
 
-    public List<AuditEvent> forInvoice(UUID invoiceId) {
-        return jdbc.query("SELECT * FROM audit_event WHERE invoice_id = ? ORDER BY id", AuditLog::toEvent, invoiceId);
+    /** Goes to the company of the user with this name. An unknown name belongs to no company, so no admin sees it. */
+    public void recordFailedLogin(String username, String details) {
+        jdbc.update("INSERT INTO audit_event (occurred_at, actor, action, details, company_id) "
+                        + "VALUES (?, ?, ?, ?, (SELECT company_id FROM app_user WHERE username = ?))",
+                OffsetDateTime.ofInstant(Instant.now(), ZoneOffset.UTC), shorten(username),
+                AuditAction.LOGIN_FAILED.name(), shorten(details), username);
     }
 
-    /** The newest 100 events. */
-    public List<AuditEvent> latest() {
-        return jdbc.query("SELECT * FROM audit_event ORDER BY id DESC LIMIT 100", AuditLog::toEvent);
+    public List<AuditEvent> forInvoice(UUID companyId, UUID invoiceId) {
+        return jdbc.query("SELECT * FROM audit_event WHERE invoice_id = ? AND company_id = ? ORDER BY id",
+                AuditLog::toEvent, invoiceId, companyId);
+    }
+
+    /** The newest 100 events of the company. */
+    public List<AuditEvent> latest(UUID companyId) {
+        return jdbc.query("SELECT * FROM audit_event WHERE company_id = ? ORDER BY id DESC LIMIT 100",
+                AuditLog::toEvent, companyId);
     }
 
     private static AuditEvent toEvent(ResultSet rs, int row) throws SQLException {

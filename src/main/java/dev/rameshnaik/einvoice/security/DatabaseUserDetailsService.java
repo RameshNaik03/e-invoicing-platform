@@ -1,8 +1,6 @@
 package dev.rameshnaik.einvoice.security;
 
-import dev.rameshnaik.einvoice.domain.Role;
 import dev.rameshnaik.einvoice.persistence.UserRepository;
-import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -21,11 +19,7 @@ public class DatabaseUserDetailsService implements UserDetailsService {
     @Override
     public UserDetails loadUserByUsername(String username) {
         return users.find(username)
-                .map(user -> User.withUsername(user.username())
-                        .password(user.passwordHash())
-                        .disabled(!user.enabled())
-                        .roles(user.roles().stream().map(Role::name).toArray(String[]::new))
-                        .build())
+                .map(CompanyUser::new)
                 .orElseThrow(() -> new UsernameNotFoundException("Unknown user"));
     }
 }

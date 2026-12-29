@@ -3,6 +3,7 @@ package dev.rameshnaik.einvoice.api;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.rameshnaik.einvoice.persistence.CompanyRepository;
 import dev.rameshnaik.einvoice.security.LoginThrottle;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -45,9 +46,10 @@ class DeploymentIT {
     void setUp() {
         ApiClient.ensureTestUsers(jdbc, passwordEncoder);
         jdbc.update("""
-                INSERT INTO app_user (username, password_hash, enabled, created_at) VALUES (?, ?, TRUE, now())
+                INSERT INTO app_user (username, password_hash, enabled, created_at, company_id)
+                VALUES (?, ?, TRUE, now(), ?)
                 ON CONFLICT (username) DO UPDATE SET password_hash = EXCLUDED.password_hash, enabled = TRUE
-                """, THROTTLED, passwordEncoder.encode(ApiClient.PASSWORD));
+                """, THROTTLED, passwordEncoder.encode(ApiClient.PASSWORD), CompanyRepository.DEFAULT_COMPANY);
         jdbc.update("INSERT INTO app_user_role (username, role) VALUES (?, 'UPLOADER') ON CONFLICT DO NOTHING",
                 THROTTLED);
         throttle.recordSuccess(THROTTLED);

@@ -52,8 +52,8 @@ class DisabledUserIT {
         ApiClient.ensureTestUsers(jdbc, passwordEncoder);
         jdbc.update("DELETE FROM invoice");
         jdbc.update("""
-                INSERT INTO app_user (username, password_hash, enabled, created_at)
-                SELECT ?, password_hash, TRUE, now() FROM app_user WHERE username = ?
+                INSERT INTO app_user (username, password_hash, enabled, created_at, company_id)
+                SELECT ?, password_hash, TRUE, now(), company_id FROM app_user WHERE username = ?
                 ON CONFLICT (username) DO UPDATE SET password_hash = EXCLUDED.password_hash, enabled = TRUE
                 """, USER, UPLOADER);
         for (String role : new String[] {"UPLOADER", "APPROVER", "ADMIN"}) {

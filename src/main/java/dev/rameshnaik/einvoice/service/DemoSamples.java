@@ -2,6 +2,7 @@ package dev.rameshnaik.einvoice.service;
 
 import dev.rameshnaik.einvoice.domain.ActionRefusedException;
 import dev.rameshnaik.einvoice.domain.ActionRefusedException.Reason;
+import dev.rameshnaik.einvoice.domain.Actor;
 import dev.rameshnaik.einvoice.domain.InvoiceSource;
 import dev.rameshnaik.einvoice.parser.InvoiceReader;
 import dev.rameshnaik.einvoice.persistence.InvoiceRepository;
@@ -83,12 +84,12 @@ public class DemoSamples {
     }
 
     @Transactional
-    public StoredInvoice create(Kind kind, String actor) {
+    public StoredInvoice create(Kind kind, Actor actor) {
         if (!demoMode.enabled()) {
             throw new ActionRefusedException(Reason.NOT_FOUND, "Sample invoices exist only in demo mode.");
         }
         // Invoices of anyone else would keep the demo from starting again, see DemoDatabaseCheck.
-        if (!DemoMode.UPLOADER.equals(actor)) {
+        if (!DemoMode.UPLOADER.equals(actor.username())) {
             throw new ActionRefusedException(Reason.FORBIDDEN,
                     "Only " + DemoMode.UPLOADER + " can create sample invoices.");
         }

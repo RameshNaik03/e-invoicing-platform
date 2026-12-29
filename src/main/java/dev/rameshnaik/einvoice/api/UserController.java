@@ -1,10 +1,11 @@
 package dev.rameshnaik.einvoice.api;
 
+import dev.rameshnaik.einvoice.domain.Actor;
 import dev.rameshnaik.einvoice.domain.Role;
+import dev.rameshnaik.einvoice.security.CurrentActor;
 import dev.rameshnaik.einvoice.service.UserService;
 import dev.rameshnaik.einvoice.service.UserService.UserSummary;
 import java.net.URI;
-import java.security.Principal;
 import java.util.List;
 import java.util.Set;
 import org.springframework.http.ResponseEntity;
@@ -30,18 +31,18 @@ public class UserController {
     }
 
     @GetMapping
-    public List<UserSummary> list() {
-        return service.list();
+    public List<UserSummary> list(@CurrentActor Actor admin) {
+        return service.list(admin);
     }
 
     @PostMapping
-    public ResponseEntity<UserSummary> create(@RequestBody CreateUserRequest request, Principal admin) {
-        UserSummary created = service.create(request.username(), request.password(), request.roles(), admin.getName());
+    public ResponseEntity<UserSummary> create(@RequestBody CreateUserRequest request, @CurrentActor Actor admin) {
+        UserSummary created = service.create(request.username(), request.password(), request.roles(), admin);
         return ResponseEntity.created(URI.create("/api/users/" + created.username())).body(created);
     }
 
     @PostMapping("/{username}/disable")
-    public UserSummary disable(@PathVariable("username") String username, Principal admin) {
-        return service.disable(username, admin.getName());
+    public UserSummary disable(@PathVariable("username") String username, @CurrentActor Actor admin) {
+        return service.disable(username, admin);
     }
 }

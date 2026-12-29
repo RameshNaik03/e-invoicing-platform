@@ -33,7 +33,7 @@ public class BootstrapAdmin implements ApplicationRunner {
     @Override
     public void run(ApplicationArguments args) {
         if (username.isBlank() || password.isBlank()) {
-            if (userService.list().isEmpty()) {
+            if (userService.noUsers()) {
                 LOG.warn("There are no users yet, so nobody can log in. Set BOOTSTRAP_ADMIN_USERNAME and "
                         + "BOOTSTRAP_ADMIN_PASSWORD and restart to create the first admin.");
             }

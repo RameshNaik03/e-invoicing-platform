@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.rameshnaik.einvoice.EInvoicingApplication;
+import dev.rameshnaik.einvoice.persistence.CompanyRepository;
 import dev.rameshnaik.einvoice.service.DemoMode;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -25,8 +26,8 @@ class DemoStartIT {
         }
         try (ConfigurableApplicationContext app = start(true)) {
             JdbcTemplate jdbc = app.getBean(JdbcTemplate.class);
-            jdbc.update("INSERT INTO app_user (username, password_hash, created_at) VALUES ('someone', 'x', now()) "
-                    + "ON CONFLICT DO NOTHING");
+            jdbc.update("INSERT INTO app_user (username, password_hash, created_at, company_id) "
+                    + "VALUES ('someone', 'x', now(), ?) ON CONFLICT DO NOTHING", CompanyRepository.DEFAULT_COMPANY);
             insertInvoice(jdbc, DemoMode.UPLOADER);
         }
         // A restart with its own invoices is fine. Then two that visitors must never see.
@@ -55,7 +56,8 @@ class DemoStartIT {
 
     private static void insertInvoice(JdbcTemplate jdbc, String uploader) {
         String id = UUID.randomUUID().toString();
-        jdbc.update("INSERT INTO invoice (id, status, file_sha256, original_file, uploaded_at, uploaded_by) "
-                + "VALUES (?::uuid, 'READY_FOR_APPROVAL', ?, ''::bytea, now(), ?)", id, id, uploader);
+        jdbc.update("INSERT INTO invoice (id, status, file_sha256, original_file, uploaded_at, uploaded_by, company_id) "
+                + "VALUES (?::uuid, 'READY_FOR_APPROVAL', ?, ''::bytea, now(), ?, ?)", id, id, uploader,
+                CompanyRepository.DEFAULT_COMPANY);
     }
 }

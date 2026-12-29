@@ -1,14 +1,15 @@
 package dev.rameshnaik.einvoice.api;
 
 import dev.rameshnaik.einvoice.ai.InvoiceData;
+import dev.rameshnaik.einvoice.domain.Actor;
 import dev.rameshnaik.einvoice.persistence.DraftRepository.Draft;
 import dev.rameshnaik.einvoice.persistence.ExplanationRepository.StoredExplanation;
 import dev.rameshnaik.einvoice.persistence.StoredInvoice;
+import dev.rameshnaik.einvoice.security.CurrentActor;
 import dev.rameshnaik.einvoice.service.AiHelpService;
 import dev.rameshnaik.einvoice.service.AiHelpService.DraftResult;
 import java.io.IOException;
 import java.net.URI;
-import java.security.Principal;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.ContentDisposition;
@@ -40,20 +41,20 @@ public class AiController {
     }
 
     @GetMapping("/api/invoices/{id}/explanation")
-    public ResponseEntity<StoredExplanation> explanation(@PathVariable("id") UUID id) {
-        return service.explanation(id).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.notFound().build());
+    public ResponseEntity<StoredExplanation> explanation(@PathVariable("id") UUID id, @CurrentActor Actor user) {
+        return service.explanation(id, user).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.notFound().build());
     }
 
     @PostMapping("/api/invoices/{id}/explanation")
-    public StoredExplanation explain(@PathVariable("id") UUID id, Principal user) {
-        return service.explain(id, user.getName());
+    public StoredExplanation explain(@PathVariable("id") UUID id, @CurrentActor Actor user) {
+        return service.explain(id, user);
     }
 
     /** 201 for a new draft; 200 when an open draft of the same file was reused at no cost. */
     @PostMapping("/api/drafts")
-    public ResponseEntity<Draft> createDraft(@RequestParam("file") MultipartFile file, Principal user)
+    public ResponseEntity<Draft> createDraft(@RequestParam("file") MultipartFile file, @CurrentActor Actor user)
             throws IOException {
-        DraftResult result = service.createDraft(file::getBytes, user.getName());
+        DraftResult result = service.createDraft(file::getBytes, user);
         if (result.reused()) {
             return ResponseEntity.ok(result.draft());
         }
@@ -61,8 +62,8 @@ public class AiController {
     }
 
     @GetMapping("/api/drafts/{id}")
-    public Draft draft(@PathVariable("id") UUID id) {
-        return service.draft(id);
+    public Draft draft(@PathVariable("id") UUID id, @CurrentActor Actor user) {
+        return service.draft(id, user);
     }
 
     /**
@@ -70,24 +71,24 @@ public class AiController {
      * fixed type make sure it is only ever treated as a PDF.
      */
     @GetMapping("/api/drafts/{id}/file")
-    public ResponseEntity<byte[]> draftFile(@PathVariable("id") UUID id) {
+    public ResponseEntity<byte[]> draftFile(@PathVariable("id") UUID id, @CurrentActor Actor user) {
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)
                 .header(HttpHeaders.CONTENT_DISPOSITION,
                         ContentDisposition.inline().filename("draft-" + id + ".pdf").build().toString())
                 .header("X-Content-Type-Options", "nosniff")
-                .body(service.draftFile(id));
+                .body(service.draftFile(id, user));
     }
 
     @PostMapping("/api/drafts/{id}/confirm")
     public ResponseEntity<StoredInvoice> confirm(@PathVariable("id") UUID id, @RequestBody InvoiceData confirmed,
-                                                 Principal user) {
-        StoredInvoice saved = service.confirm(id, user.getName(), confirmed);
+                                                 @CurrentActor Actor user) {
+        StoredInvoice saved = service.confirm(id, user, confirmed);
         return ResponseEntity.created(URI.create("/api/invoices/" + saved.id())).body(saved);
     }
 
     @PostMapping("/api/drafts/{id}/discard")
-    public Draft discard(@PathVariable("id") UUID id, Principal user) {
-        return service.discard(id, user.getName());
+    public Draft discard(@PathVariable("id") UUID id, @CurrentActor Actor user) {
+        return service.discard(id, user);
     }
 }

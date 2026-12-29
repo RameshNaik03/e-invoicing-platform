@@ -1,6 +1,5 @@
 package dev.rameshnaik.einvoice.security;
 
-import dev.rameshnaik.einvoice.domain.AuditAction;
 import dev.rameshnaik.einvoice.persistence.AuditLog;
 import org.springframework.context.event.EventListener;
 import org.springframework.security.authentication.DisabledException;
@@ -36,7 +35,7 @@ public class LoginFailureAuditor {
         } else {
             reason = "Wrong username or password";
         }
-        auditLog.record(actor(event.getAuthentication().getName()), AuditAction.LOGIN_FAILED, null, reason);
+        auditLog.recordFailedLogin(actor(event.getAuthentication().getName()), reason);
     }
 
     static String actor(String typed) {

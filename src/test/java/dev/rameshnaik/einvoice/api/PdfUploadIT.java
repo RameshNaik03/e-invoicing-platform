@@ -130,8 +130,8 @@ class PdfUploadIT {
     @Test
     void aDisabledUserCannotUseTheUploadQueue() throws Exception {
         jdbc.update("""
-                INSERT INTO app_user (username, password_hash, enabled, created_at)
-                SELECT 'it-no-queue', password_hash, FALSE, now() FROM app_user WHERE username = ?
+                INSERT INTO app_user (username, password_hash, enabled, created_at, company_id)
+                SELECT 'it-no-queue', password_hash, FALSE, now(), company_id FROM app_user WHERE username = ?
                 ON CONFLICT (username) DO UPDATE SET password_hash = EXCLUDED.password_hash, enabled = FALSE
                 """, UPLOADER);
         jdbc.update("INSERT INTO app_user_role (username, role) VALUES ('it-no-queue', 'UPLOADER') ON CONFLICT DO NOTHING");

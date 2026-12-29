@@ -7,6 +7,7 @@ import dev.rameshnaik.einvoice.ai.Explanation;
 import dev.rameshnaik.einvoice.ai.InvoiceData;
 import dev.rameshnaik.einvoice.domain.ActionRefusedException;
 import dev.rameshnaik.einvoice.domain.ActionRefusedException.Reason;
+import dev.rameshnaik.einvoice.domain.Actor;
 import dev.rameshnaik.einvoice.domain.AuditAction;
 import dev.rameshnaik.einvoice.domain.Finding;
 import dev.rameshnaik.einvoice.domain.Invoice;
@@ -69,15 +70,16 @@ public class AiHelpService {
         return assistant != null;
     }
 
-    public Optional<StoredExplanation> explanation(UUID invoiceId) {
-        invoices.findById(invoiceId).orElseThrow(() -> InvoiceService.invoiceNotFound(invoiceId));
-        return explanations.find(invoiceId);
+    public Optional<StoredExplanation> explanation(UUID invoiceId, Actor actor) {
+        invoices.findById(actor.companyId(), invoiceId).orElseThrow(() -> InvoiceService.invoiceNotFound(invoiceId));
+        return explanations.find(actor.companyId(), invoiceId);
     }
 
     /** Returns the stored explanation, or asks the AI once and stores the answer. */
-    public StoredExplanation explain(UUID invoiceId, String actor) {
-        StoredInvoice invoice = invoices.findById(invoiceId).orElseThrow(() -> InvoiceService.invoiceNotFound(invoiceId));
-        Optional<StoredExplanation> stored = explanations.find(invoiceId);
+    public StoredExplanation explain(UUID invoiceId, Actor actor) {
+        StoredInvoice invoice = invoices.findById(actor.companyId(), invoiceId)
+                .orElseThrow(() -> InvoiceService.invoiceNotFound(invoiceId));
+        Optional<StoredExplanation> stored = explanations.find(actor.companyId(), invoiceId);
         if (stored.isPresent()) {
             return stored.get();
         }
@@ -88,7 +90,7 @@ public class AiHelpService {
         if (explanations.save(invoiceId, answer.value(), answer.model(), actor, Instant.now())) {
             auditLog.record(actor, AuditAction.INVOICE_EXPLAINED_BY_AI, invoiceId, "Written by " + answer.model());
         }
-        return explanations.find(invoiceId).orElseThrow();
+        return explanations.find(actor.companyId(), invoiceId).orElseThrow();
     }
 
     /** Only what the app already extracted and checked goes to the AI, never the file. */
@@ -124,11 +126,11 @@ public class AiHelpService {
      * Sends a plain PDF to the AI and keeps the result as a draft. Refuses files that need no AI: other file
      * types, PDFs with invoice XML (upload those normally) and files already stored as invoices.
      */
-    public DraftResult createDraft(UploadGate.Step<byte[]> content, String actor) throws IOException {
+    public DraftResult createDraft(UploadGate.Step<byte[]> content, Actor actor) throws IOException {
         demoMode.refuseFiles();
-        byte[] file = uploadGate.inTurn(actor, () -> plainPdf(content.run()));
+        byte[] file = uploadGate.inTurn(actor.username(), () -> plainPdf(content.run()));
         String sha256 = InvoiceService.sha256(file);
-        if (invoices.existsWithFile(sha256)) {
+        if (invoices.existsWithFile(actor.companyId(), sha256)) {
             throw new FileAlreadyUploadedException();
         }
         Optional<Draft> open = drafts.findOpen(actor, sha256);
@@ -141,7 +143,7 @@ public class AiHelpService {
         int lines = answer.value().lines() == null ? 0 : answer.value().lines().size();
         auditLog.record(actor, AuditAction.PDF_READ_BY_AI, null,
                 "Draft " + id + ": " + lines + " line(s) read by " + answer.model());
-        return new DraftResult(drafts.find(id).orElseThrow(), false);
+        return new DraftResult(drafts.find(actor.companyId(), id).orElseThrow(), false);
     }
 
     private byte[] plainPdf(byte[] file) {
@@ -159,14 +161,14 @@ public class AiHelpService {
     }
 
     /** Every request about an existing draft comes through here, so the demo refuses all of them. */
-    public Draft draft(UUID id) {
+    public Draft draft(UUID id, Actor actor) {
         demoMode.refuseFiles();
-        return drafts.find(id).orElseThrow(() -> draftNotFound(id));
+        return drafts.find(actor.companyId(), id).orElseThrow(() -> draftNotFound(id));
     }
 
-    public byte[] draftFile(UUID id) {
-        draft(id);
-        return drafts.file(id);
+    public byte[] draftFile(UUID id, Actor actor) {
+        draft(id, actor);
+        return drafts.file(actor.companyId(), id);
     }
 
     /**
@@ -174,36 +176,36 @@ public class AiHelpService {
      * records which values the person changed. Everything happens in one transaction.
      */
     @Transactional
-    public StoredInvoice confirm(UUID id, String actor, InvoiceData confirmed) {
+    public StoredInvoice confirm(UUID id, Actor actor, InvoiceData confirmed) {
         Draft draft = openDraftOf(id, actor);
         Invoice invoice = InvoiceDataConverter.toInvoice(confirmed);
         List<String> changed = InvoiceDataConverter.changedFields(draft.extracted(), confirmed);
-        String note = ". Read by AI (" + draft.model() + "), checked and confirmed by " + actor + "; "
+        String note = ". Read by AI (" + draft.model() + "), checked and confirmed by " + actor.username() + "; "
                 + (changed.isEmpty() ? "no values changed" : "changed: " + String.join(", ", changed));
-        StoredInvoice saved = invoiceService.checkAndSave(invoice, drafts.file(id), actor, InvoiceSource.AI_CONFIRMED,
-                note);
-        if (!drafts.close(id, "CONFIRMED", saved.id(), Instant.now())) {
+        StoredInvoice saved = invoiceService.checkAndSave(invoice, drafts.file(actor.companyId(), id), actor,
+                InvoiceSource.AI_CONFIRMED, note);
+        if (!drafts.close(actor.companyId(), id, "CONFIRMED", saved.id(), Instant.now())) {
             throw alreadyClosed();
         }
         return saved;
     }
 
     @Transactional
-    public Draft discard(UUID id, String actor) {
+    public Draft discard(UUID id, Actor actor) {
         openDraftOf(id, actor);
-        if (!drafts.close(id, "DISCARDED", null, Instant.now())) {
+        if (!drafts.close(actor.companyId(), id, "DISCARDED", null, Instant.now())) {
             throw alreadyClosed();
         }
         auditLog.record(actor, AuditAction.DRAFT_DISCARDED, null, "Draft " + id);
-        return draft(id);
+        return draft(id, actor);
     }
 
-    private Draft openDraftOf(UUID id, String actor) {
-        Draft draft = draft(id);
+    private Draft openDraftOf(UUID id, Actor actor) {
+        Draft draft = draft(id, actor);
         if (!"OPEN".equals(draft.status())) {
             throw alreadyClosed();
         }
-        if (!draft.createdBy().equals(actor)) {
+        if (!draft.createdBy().equals(actor.username())) {
             throw new ActionRefusedException(Reason.FORBIDDEN,
                     "Only the person who had this PDF read can confirm or discard it.");
         }
