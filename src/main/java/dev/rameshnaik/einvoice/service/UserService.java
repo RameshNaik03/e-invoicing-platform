@@ -8,6 +8,7 @@ import dev.rameshnaik.einvoice.domain.Role;
 import dev.rameshnaik.einvoice.persistence.AuditLog;
 import dev.rameshnaik.einvoice.persistence.CompanyRepository;
 import dev.rameshnaik.einvoice.persistence.UserRepository;
+import dev.rameshnaik.einvoice.security.LoginThrottle;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.EnumSet;
@@ -20,7 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Creates and disables users. There is no self-registration: an admin creates every account, always in their own
+ * Creates and disables users, and resets their passwords. There is no self-registration: an admin creates every account, always in their own
  * company. Users of other companies do not exist for them.
  */
 @Service
@@ -40,9 +41,11 @@ public class UserService {
     private final UserRepository users;
     private final AuditLog auditLog;
     private final PasswordEncoder passwordEncoder;
+    private final LoginThrottle loginThrottle;
 
     public UserService(CompanyRepository companies, UserRepository users, AuditLog auditLog,
-                       PasswordEncoder passwordEncoder) {
+                       PasswordEncoder passwordEncoder, LoginThrottle loginThrottle) {
+        this.loginThrottle = loginThrottle;
         this.companies = companies;
         this.users = users;
         this.auditLog = auditLog;
@@ -55,14 +58,7 @@ public class UserService {
             throw new ActionRefusedException(Reason.INVALID_INPUT,
                     "The username must be 3 to 50 characters: lower-case letters, digits, dot, dash or underscore.");
         }
-        if (password == null || password.length() < MIN_PASSWORD_LENGTH) {
-            throw new ActionRefusedException(Reason.INVALID_INPUT,
-                    "The password must be at least " + MIN_PASSWORD_LENGTH + " characters long.");
-        }
-        if (password.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
-            throw new ActionRefusedException(Reason.INVALID_INPUT,
-                    "The password is too long (at most " + MAX_PASSWORD_BYTES + " bytes).");
-        }
+        checkPassword(password);
         if (roles == null || roles.isEmpty()) {
             throw new ActionRefusedException(Reason.INVALID_INPUT, "A user needs at least one role.");
         }
@@ -74,6 +70,54 @@ public class UserService {
         }
         auditLog.record(actor, AuditAction.USER_CREATED, null, "User " + username + " with roles " + copy);
         return summary(username);
+    }
+
+    private static void checkPassword(String password) {
+        if (password == null || password.length() < MIN_PASSWORD_LENGTH) {
+            throw new ActionRefusedException(Reason.INVALID_INPUT,
+                    "The password must be at least " + MIN_PASSWORD_LENGTH + " characters long.");
+        }
+        if (password.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
+            throw new ActionRefusedException(Reason.INVALID_INPUT,
+                    "The password is too long (at most " + MAX_PASSWORD_BYTES + " bytes).");
+        }
+    }
+
+    /**
+     * Gives a user of the admin's company a new password. Their open sessions end, and a block after too many wrong
+     * passwords is lifted. Not for the own account: someone at an unlocked screen could take it over that way.
+     */
+    @Transactional
+    public UserSummary resetPassword(String username, String password, Actor actor) {
+        if (username.equals(actor.username())) {
+            throw new ActionRefusedException(Reason.INVALID_INPUT,
+                    "You cannot reset your own password here. Ask another admin.");
+        }
+        checkPassword(password);
+        if (!users.resetPassword(actor.companyId(), username, passwordEncoder.encode(password), Instant.now())) {
+            throw new ActionRefusedException(Reason.NOT_FOUND, "There is no user " + username + ".");
+        }
+        auditLog.record(actor, AuditAction.PASSWORD_RESET, null, "User " + username);
+        loginThrottle.recordSuccess(username);
+        return summary(username);
+    }
+
+    /**
+     * A new password for an admin who cannot log in. Only called at the start of the app, see AdminRecovery: no request
+     * may reach this. Returns false if the account already has this password.
+     */
+    @Transactional
+    public boolean recoverAdmin(String username, String password) {
+        checkPassword(password);
+        var stored = users.find(username).filter(user -> user.enabled() && user.roles().contains(Role.ADMIN))
+                .orElseThrow(() -> new ActionRefusedException(Reason.NOT_FOUND, "There is no active admin with this name."));
+        if (passwordEncoder.matches(password, stored.passwordHash())) {
+            return false;
+        }
+        users.resetPassword(stored.companyId(), username, passwordEncoder.encode(password), Instant.now());
+        auditLog.record(new Actor("admin-recovery", stored.companyId()), AuditAction.PASSWORD_RESET, null,
+                "User " + username);
+        return true;
     }
 
     /** A disabled user can no longer log in. Their name stays in the audit log and on their invoices. */

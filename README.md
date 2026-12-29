@@ -70,7 +70,7 @@ it runs on a server.
 | Upload | UPLOADER | Choose an XML or PDF file; you land on the new invoice. With AI help on, a plain PDF gets a "Read with AI" button. On a demo server: buttons that create sample invoices instead |
 | Invoice | any user | The six checks with the problems found, the decision, amounts, history, and a link to the original file. Approvers also see Approve / Reject with a reason field and are told up front when a rule stops them (own upload, already decided, comment missing). With AI help on, an invoice with problems has an "Explain with AI" button |
 | Check what the AI read | the UPLOADER who had the PDF read | The PDF next to a form with the values the AI read. Correct them, then Confirm or Discard |
-| Admin | ADMIN | Users (create, disable) and the audit log |
+| Admin | ADMIN | Users (create, reset password, disable) and the audit log |
 
 **The app checks, you decide.** The dark green half of a page shows what the app checked by itself. The yellow half
 shows what a person decides. The rules' findings are grouped into six checks: required fields, line amounts, VAT,
@@ -137,6 +137,7 @@ The image runs as a normal user (not root), listens on `PORT` (default 8080) and
 | `DB_URL`, `DB_USER`, `DB_PASSWORD` | `jdbc:postgresql://host:port/name` and the login. They win over `DATABASE_URL` |
 | `BOOTSTRAP_ADMIN_USERNAME`, `BOOTSTRAP_ADMIN_PASSWORD` | The first admin, only while there are no users |
 | `NEW_COMPANY_NAME`, `NEW_COMPANY_ADMIN_USERNAME`, `NEW_COMPANY_ADMIN_PASSWORD` | Another company with its first admin, see [Companies](#companies) |
+| `RESET_ADMIN_USERNAME`, `RESET_ADMIN_PASSWORD` | A new password for an admin who forgot it, see [Forgotten passwords](#forgotten-passwords) |
 | `DEMO_MODE`, `DEMO_PASSWORD`, `DEMO_SAMPLES_PER_HOUR` | A public demo, see [Live demo](#live-demo) |
 | `AI_ENABLED`, `AI_MODEL`, `ANTHROPIC_API_KEY` | AI help, see [AI help](#ai-help). Off by default |
 | `PORT` | The port inside the container, default 8080 |
@@ -195,6 +196,7 @@ passwords for one username within 15 minutes, every login with that username get
 | `GET /api/me` | any user | Your username and roles |
 | `GET /api/users`, `POST /api/users` with `{"username", "password", "roles"}` | ADMIN | List or create users |
 | `POST /api/users/{username}/disable` | ADMIN | The user can no longer log in, and an open browser session of theirs ends at its next request |
+| `POST /api/users/{username}/password` with `{"password"}` | ADMIN | A new password for another user of the company. Their open sessions end. 400 too short or your own account, 404 |
 | `GET /api/audit-events` | ADMIN | The newest 100 audit events |
 
 AI help (see [AI help](#ai-help)). Only the two requests that ask the AI something new (a new explanation, reading
@@ -263,9 +265,29 @@ $env:NEW_COMPANY_ADMIN_PASSWORD = "choose-a-long-password"
 
 The log says whether it worked. The new admin then creates the other users of that company.
 
+## Forgotten passwords
+
+An admin gives a user of the same company a new password on the Admin page. The old one stops working at once, the
+user's open sessions end, and the audit log records it. Nobody can read the old password: only its hash is stored.
+
+An admin who cannot log in, and has no other admin to ask, needs access to the server. In PowerShell:
+
+```
+$env:RESET_ADMIN_USERNAME = "admin"
+$secret = Read-Host "New password" -AsSecureString     # hidden, and not in the command history
+$env:RESET_ADMIN_PASSWORD = [System.Net.NetworkCredential]::new("", $secret).Password
+docker compose up --build -d
+docker compose logs app | Select-String "password of"  # says whether it worked
+Remove-Item Env:RESET_ADMIN_USERNAME, Env:RESET_ADMIN_PASSWORD
+docker compose up -d                                   # starts again without the password in the settings
+```
+
+This works only for an active admin account, and changes only its password. There is no "forgot password" link on the
+login page: the app knows no email address, so it could not check who is asking.
+
 ## Audit log
 
-Every upload, approval, rejection, new user, disabled user and failed or blocked login is written to `audit_event`, with who,
+Every upload, approval, rejection, new user, disabled user, password reset and failed or blocked login is written to `audit_event`, with who,
 when and which invoice. Each event is saved in the same transaction as the change, so there is never a change without
 its record. The table is **append-only**: a database trigger refuses `UPDATE`, `DELETE` and `TRUNCATE`, so even a bug
 in the app cannot change history. A failed login with a username that does not exist belongs to no company, so it is

@@ -133,6 +133,7 @@ class CompanyIsolationIT {
                 {"/api/drafts/{draft}/confirm", confirmed},
                 {"/api/drafts/{draft}/discard", null},
                 {"/api/users/{user}/disable", null},
+                {"/api/users/{user}/password", "{\"password\":\"a-stolen-password\"}"},
                 {"/api/invoices/{invoice}/approve", "{\"comment\":\"mine now\"}"},
                 {"/api/invoices/{invoice}/reject", "{\"reason\":\"mine now\"}"}}) {
             if (!looksUnknown(login, "POST", attack[0], attack[1])) {
@@ -275,7 +276,7 @@ class CompanyIsolationIT {
                 "GET /api/invoices/{id}/explanation", "POST /api/invoices/{id}/explanation",
                 "POST /api/invoices/{id}/approve", "POST /api/invoices/{id}/reject", "GET /api/drafts/{id}",
                 "GET /api/drafts/{id}/file", "POST /api/drafts/{id}/confirm", "POST /api/drafts/{id}/discard",
-                "POST /api/users/{username}/disable"));
+                "POST /api/users/{username}/disable", "POST /api/users/{username}/password"));
         known.addAll(Set.of(
                 // Lists and new records: tested above.
                 "GET /api/invoices", "POST /api/invoices", "POST /api/drafts", "GET /api/users", "POST /api/users",
@@ -312,7 +313,7 @@ class CompanyIsolationIT {
     private String stateOfTheFirstCompany() {
         return jdbc.queryForList("SELECT status, decided_by FROM invoice").toString()
                 + jdbc.queryForList("SELECT status, invoice_id FROM invoice_draft")
-                + jdbc.queryForList("SELECT enabled FROM app_user WHERE username = ?", UPLOADER)
+                + jdbc.queryForList("SELECT enabled, password_hash FROM app_user WHERE username = ?", UPLOADER)
                 + jdbc.queryForObject("SELECT count(*) FROM audit_event", Integer.class);
     }
 

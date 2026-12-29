@@ -44,3 +44,7 @@ app:
     name: ${NEW_COMPANY_NAME:}
     admin-username: ${NEW_COMPANY_ADMIN_USERNAME:}
     admin-password: ${NEW_COMPANY_ADMIN_PASSWORD:}
+  reset-admin:
+    # A new password for an admin who forgot it, set at the next start. Leave empty afterwards.
+    username: ${RESET_ADMIN_USERNAME:}
+    password: ${RESET_ADMIN_PASSWORD:}

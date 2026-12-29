@@ -18,7 +18,7 @@ public class UserRepository {
 
     /** A user as stored. The password hash never leaves the server: the API uses UserSummary. */
     public record StoredUser(String username, String passwordHash, boolean enabled, Set<Role> roles,
-                             Instant createdAt, UUID companyId) {
+                             Instant createdAt, UUID companyId, Instant passwordChangedAt) {
     }
 
     private final JdbcTemplate jdbc;
@@ -48,6 +48,13 @@ public class UserRepository {
                 passwordHash, username) == 1;
     }
 
+    /** Ends the open sessions of the user too, see DisabledUserSessionFilter. A disabled user stays disabled. */
+    public boolean resetPassword(UUID companyId, String username, String passwordHash, Instant changedAt) {
+        return jdbc.update("UPDATE app_user SET password_hash = ?, password_changed_at = ? "
+                        + "WHERE username = ? AND company_id = ?",
+                passwordHash, OffsetDateTime.ofInstant(changedAt, ZoneOffset.UTC), username, companyId) == 1;
+    }
+
     public boolean disable(UUID companyId, String username) {
         return jdbc.update("UPDATE app_user SET enabled = FALSE WHERE username = ? AND company_id = ?",
                 username, companyId) == 1;
@@ -60,13 +67,14 @@ public class UserRepository {
      */
     public Optional<StoredUser> find(String username) {
         return jdbc.query("""
-                SELECT username, password_hash, enabled, created_at, company_id,
+                SELECT username, password_hash, enabled, created_at, company_id, password_changed_at,
                     ARRAY(SELECT role FROM app_user_role r WHERE r.username = u.username) AS roles
                 FROM app_user u WHERE username = ?
                 """, (rs, row) -> new StoredUser(rs.getString("username"), rs.getString("password_hash"),
                         rs.getBoolean("enabled"), roles((String[]) rs.getArray("roles").getArray()),
                         rs.getObject("created_at", OffsetDateTime.class).toInstant(),
-                        rs.getObject("company_id", UUID.class)), username)
+                        rs.getObject("company_id", UUID.class),
+                        instant(rs.getObject("password_changed_at", OffsetDateTime.class))), username)
                 .stream().findFirst();
     }
 
@@ -74,6 +82,10 @@ public class UserRepository {
         List<String> names = jdbc.queryForList("SELECT username FROM app_user WHERE company_id = ? ORDER BY username",
                 String.class, companyId);
         return names.stream().map(name -> find(name).orElseThrow()).toList();
+    }
+
+    private static Instant instant(OffsetDateTime value) {
+        return value == null ? null : value.toInstant();
     }
 
     private static Set<Role> roles(String[] names) {

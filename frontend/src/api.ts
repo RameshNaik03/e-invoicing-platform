@@ -103,6 +103,8 @@ export const api = {
   users: () => request<UserSummary[]>('GET', '/api/users'),
   createUser: (username: string, password: string, roles: Role[]) =>
     request<UserSummary>('POST', '/api/users', { username, password, roles }),
+  resetPassword: (username: string, password: string) =>
+    request<UserSummary>('POST', `/api/users/${encodeURIComponent(username)}/password`, { password }),
   disableUser: (username: string) =>
     request<UserSummary>('POST', `/api/users/${encodeURIComponent(username)}/disable`),
   auditEvents: () => request<AuditEvent[]>('GET', '/api/audit-events'),

@@ -24,6 +24,9 @@ public class UserController {
     public record CreateUserRequest(String username, String password, Set<Role> roles) {
     }
 
+    public record ResetPasswordRequest(String password) {
+    }
+
     private final UserService service;
 
     public UserController(UserService service) {
@@ -39,6 +42,12 @@ public class UserController {
     public ResponseEntity<UserSummary> create(@RequestBody CreateUserRequest request, @CurrentActor Actor admin) {
         UserSummary created = service.create(request.username(), request.password(), request.roles(), admin);
         return ResponseEntity.created(URI.create("/api/users/" + created.username())).body(created);
+    }
+
+    @PostMapping("/{username}/password")
+    public UserSummary resetPassword(@PathVariable("username") String username,
+                                     @RequestBody ResetPasswordRequest request, @CurrentActor Actor admin) {
+        return service.resetPassword(username, request.password(), admin);
     }
 
     @PostMapping("/{username}/disable")

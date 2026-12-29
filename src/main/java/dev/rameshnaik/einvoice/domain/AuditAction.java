@@ -7,5 +7,7 @@ public enum AuditAction {
     INVOICE_EXPLAINED_BY_AI,
     /** A plain PDF was sent to the AI, which made a draft. The invoice exists only after a person confirms it. */
     PDF_READ_BY_AI,
-    DRAFT_DISCARDED
+    DRAFT_DISCARDED,
+    /** An admin, or the RESET_ADMIN_* settings, gave a user a new password. */
+    PASSWORD_RESET
 }

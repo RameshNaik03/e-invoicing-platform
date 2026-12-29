@@ -8,6 +8,7 @@ export function AdminPage({ me }: { me: Me }) {
   const [users, setUsers] = useState<UserSummary[]>([]);
   const [events, setEvents] = useState<AuditEvent[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [resetting, setResetting] = useState<string | null>(null);
 
   const load = useCallback(() => {
     Promise.all([api.users(), api.auditEvents()]).then(
@@ -65,15 +66,23 @@ export function AdminPage({ me }: { me: Me }) {
                 <td role="cell" data-label="Created">{dateTime(user.createdAt)}</td>
                 <td role="cell">
                   {user.enabled && user.username !== me.username && (
-                    <button type="button" className="small" onClick={() => disable(user.username)}>
-                      Disable
-                    </button>
+                    <span className="actions">
+                      <button type="button" className="small" onClick={() => setResetting(user.username)}>
+                        Reset password
+                      </button>
+                      <button type="button" className="small" onClick={() => disable(user.username)}>
+                        Disable
+                      </button>
+                    </span>
                   )}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
+        {resetting && (
+          <ResetPasswordForm key={resetting} username={resetting} onDone={load} onClose={() => setResetting(null)} />
+        )}
         <CreateUserForm onCreated={load} />
       </section>
 
@@ -110,6 +119,67 @@ export function AdminPage({ me }: { me: Me }) {
         </table>
       </section>
     </>
+  );
+}
+
+function ResetPasswordForm({ username, onDone, onClose }: { username: string; onDone: () => void; onClose: () => void }) {
+  const [password, setPassword] = useState('');
+  const [repeated, setRepeated] = useState('');
+  const [message, setMessage] = useState<{ error: boolean; text: string } | null>(null);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (password !== repeated) {
+      setMessage({ error: true, text: 'The two passwords are not the same.' });
+      return;
+    }
+    try {
+      await api.resetPassword(username, password);
+      setMessage({ error: false, text: `${username} can now log in with the new password.` });
+      setPassword('');
+      setRepeated('');
+      onDone();
+    } catch (e) {
+      setMessage({ error: true, text: e instanceof ApiError ? e.message : 'Could not reset the password.' });
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="create-user" aria-label={`Reset the password of ${username}`}>
+      <h3>Reset the password of {username}</h3>
+      <p className="hint">The old password stops working at once and {username} is logged out everywhere.</p>
+      <label htmlFor="reset-password">New password (at least 12 characters)</label>
+      <input
+        id="reset-password"
+        type="password"
+        autoComplete="new-password"
+        minLength={12}
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        autoFocus
+        required
+      />
+      <label htmlFor="reset-password-repeated">Repeat the new password</label>
+      <input
+        id="reset-password-repeated"
+        type="password"
+        autoComplete="new-password"
+        value={repeated}
+        onChange={(e) => setRepeated(e.target.value)}
+        required
+      />
+      {message && (
+        <p className={message.error ? 'error' : 'success'} role={message.error ? 'alert' : 'status'}>
+          {message.text}
+        </p>
+      )}
+      <div className="actions">
+        <button type="submit">Set new password</button>
+        <button type="button" className="secondary" onClick={onClose}>
+          Close
+        </button>
+      </div>
+    </form>
   );
 }
 

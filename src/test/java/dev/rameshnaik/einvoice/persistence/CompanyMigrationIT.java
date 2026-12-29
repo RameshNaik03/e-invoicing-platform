@@ -69,6 +69,8 @@ class CompanyMigrationIT {
         assertEquals(before, content());
         migrateTo("6");
         assertEquals(before, content());
+        migrateTo("7");
+        assertEquals(before, content());
 
         for (String table : List.of("app_user", "invoice", "invoice_draft", "invoice_explanation", "audit_event")) {
             assertEquals(List.of(DEFAULT_COMPANY), jdbc.queryForList("SELECT DISTINCT company_id::text FROM " + table,
@@ -99,13 +101,13 @@ class CompanyMigrationIT {
         assertEquals(1, jdbc.update(SECOND_COMPANY));
     }
 
-    /** Every old column of every old table, in a fixed order. The new column is left out. */
+    /** Every old column of every old table, in a fixed order. The new columns are left out. */
     private Map<String, String> content() {
         Map<String, String> content = new TreeMap<>();
         for (String table : List.of("app_user", "app_user_role", "invoice", "finding", "invoice_draft",
                 "invoice_explanation", "audit_event")) {
             content.put(table, jdbc.queryForObject("SELECT count(*) || ' ' || md5(string_agg(row, '|' ORDER BY row)) "
-                    + "FROM (SELECT (to_jsonb(t) - 'company_id')::text AS row FROM " + table + " t) AS all_rows",
+                    + "FROM (SELECT (to_jsonb(t) - 'company_id' - 'password_changed_at')::text AS row FROM " + table + " t) AS all_rows",
                     String.class));
         }
         return content;

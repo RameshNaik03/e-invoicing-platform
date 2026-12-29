@@ -142,7 +142,8 @@ export type AuditAction =
   | 'LOGIN_FAILED'
   | 'INVOICE_EXPLAINED_BY_AI'
   | 'PDF_READ_BY_AI'
-  | 'DRAFT_DISCARDED';
+  | 'DRAFT_DISCARDED'
+  | 'PASSWORD_RESET';
 
 export interface AuditEvent {
   id: number;
