@@ -23,6 +23,10 @@ public class CompanyRepository {
                 Boolean.class, name));
     }
 
+    public String name(UUID id) {
+        return jdbc.queryForObject("SELECT name FROM company WHERE id = ?", String.class, id);
+    }
+
     /** Throws DuplicateKeyException if the name is taken. */
     public UUID create(String name) {
         UUID id = UUID.randomUUID();

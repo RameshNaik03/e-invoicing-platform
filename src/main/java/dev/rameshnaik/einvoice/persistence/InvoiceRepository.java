@@ -3,6 +3,7 @@ package dev.rameshnaik.einvoice.persistence;
 import dev.rameshnaik.einvoice.domain.Actor;
 import dev.rameshnaik.einvoice.domain.Finding;
 import dev.rameshnaik.einvoice.domain.FindingReport;
+import dev.rameshnaik.einvoice.domain.InvoiceFormat;
 import dev.rameshnaik.einvoice.domain.Invoice;
 import dev.rameshnaik.einvoice.domain.InvoiceSource;
 import dev.rameshnaik.einvoice.domain.InvoiceStatus;
@@ -31,7 +32,7 @@ public class InvoiceRepository {
 
     private static final String COLUMNS = "id, invoice_number, seller_name, buyer_name, issue_date, due_date, "
             + "currency, net_total, vat_total, gross_total, status, uploaded_at, uploaded_by, decided_by, decided_at, "
-            + "decision_comment, source";
+            + "decision_comment, source, invoice_format";
 
     /**
      * The code of an extra row in the finding table that only holds the real number of problems, as its expected amount.
@@ -58,17 +59,18 @@ public class InvoiceRepository {
     }
 
     public void save(UUID id, Invoice invoice, InvoiceStatus status, FindingReport report,
-                     String sha256, byte[] originalFile, Instant uploadedAt, Actor uploader, InvoiceSource source) {
+                     String sha256, byte[] originalFile, Instant uploadedAt, Actor uploader, InvoiceSource source,
+                     InvoiceFormat invoiceFormat) {
         jdbc.update("""
                 INSERT INTO invoice (id, invoice_number, seller_name, seller_tax_id, buyer_name, issue_date,
                     due_date, currency, net_total, vat_total, gross_total, status, file_sha256, original_file,
-                    uploaded_at, uploaded_by, company_id, source)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    uploaded_at, uploaded_by, company_id, source, invoice_format)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, id, invoice.number(), invoice.sellerName(), invoice.sellerTaxId(), invoice.buyerName(),
                 invoice.issueDate(), invoice.dueDate(), invoice.currency(), invoice.totals().net(),
                 invoice.totals().vat(), invoice.totals().gross(), status.name(), sha256, originalFile,
                 OffsetDateTime.ofInstant(uploadedAt, ZoneOffset.UTC), uploader.username(), uploader.companyId(),
-                source.name());
+                source.name(), invoiceFormat.name());
         report.listed().forEach(finding -> saveFinding(id, finding));
         if (report.truncated()) {
             BigDecimal listed = BigDecimal.valueOf(report.listed().size());
@@ -148,7 +150,17 @@ public class InvoiceRepository {
                 rs.getBigDecimal("gross_total"), InvoiceStatus.valueOf(rs.getString("status")),
                 rs.getObject("uploaded_at", OffsetDateTime.class).toInstant(), List.of(), 0,
                 rs.getString("uploaded_by"), rs.getString("decided_by"), instant(rs, "decided_at"),
-                rs.getString("decision_comment"), InvoiceSource.valueOf(rs.getString("source")));
+                rs.getString("decision_comment"), InvoiceSource.valueOf(rs.getString("source")),
+                InvoiceFormat.valueOf(rs.getString("invoice_format")));
+    }
+
+    /** The newest invoices of one company. The limit is always a fixed application constant. */
+    public List<StoredInvoice> findRecent(UUID companyId, int limit) {
+        List<StoredInvoice> recent = jdbc.query(
+                "SELECT " + COLUMNS + " FROM invoice WHERE company_id = ? ORDER BY uploaded_at DESC LIMIT ?",
+                (rs, row) -> toInvoice(rs), companyId, limit);
+        Map<UUID, FindingReport> reports = reportsOf(recent.stream().map(StoredInvoice::id).toList());
+        return recent.stream().map(invoice -> invoice.with(reports.getOrDefault(invoice.id(), NO_FINDINGS))).toList();
     }
 
     /** Invoices of other users in every company, and old ones without an uploader. Only for the check before a demo. */

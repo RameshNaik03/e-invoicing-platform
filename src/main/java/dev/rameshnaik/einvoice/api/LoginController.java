@@ -1,6 +1,8 @@
 package dev.rameshnaik.einvoice.api;
 
 import dev.rameshnaik.einvoice.api.AccountController.Me;
+import dev.rameshnaik.einvoice.persistence.CompanyRepository;
+import dev.rameshnaik.einvoice.security.CompanyUser;
 import dev.rameshnaik.einvoice.security.LoginThrottledException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -30,11 +32,13 @@ public class LoginController {
 
     private final AuthenticationManager authenticationManager;
     private final SecurityContextRepository securityContextRepository;
+    private final CompanyRepository companies;
 
     public LoginController(AuthenticationManager authenticationManager,
-                           SecurityContextRepository securityContextRepository) {
+                           SecurityContextRepository securityContextRepository, CompanyRepository companies) {
         this.authenticationManager = authenticationManager;
         this.securityContextRepository = securityContextRepository;
+        this.companies = companies;
     }
 
     /** Makes sure the XSRF-TOKEN cookie is set before the first changing request, such as the login itself. */
@@ -69,6 +73,7 @@ public class LoginController {
         context.setAuthentication(authentication);
         SecurityContextHolder.setContext(context);
         securityContextRepository.saveContext(context, request, response);
-        return ResponseEntity.ok(Me.of(authentication));
+        CompanyUser user = (CompanyUser) authentication.getPrincipal();
+        return ResponseEntity.ok(Me.of(authentication, companies.name(user.getActor().companyId())));
     }
 }

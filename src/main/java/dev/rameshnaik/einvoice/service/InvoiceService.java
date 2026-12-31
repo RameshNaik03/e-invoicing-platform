@@ -10,6 +10,7 @@ import dev.rameshnaik.einvoice.domain.AuditEvent;
 import dev.rameshnaik.einvoice.domain.Finding;
 import dev.rameshnaik.einvoice.domain.FindingReport;
 import dev.rameshnaik.einvoice.domain.Invoice;
+import dev.rameshnaik.einvoice.domain.InvoiceFormat;
 import dev.rameshnaik.einvoice.domain.InvoiceSource;
 import dev.rameshnaik.einvoice.domain.InvoiceStatus;
 import dev.rameshnaik.einvoice.parser.InvoiceReader;
@@ -90,7 +91,8 @@ public class InvoiceService {
         // All findings decide the status, also those whose details are not kept.
         InvoiceStatus status = InvoiceStatus.from(findings);
         try {
-            repository.save(id, invoice, status, FindingReport.of(findings), sha256(file), file, Instant.now(), uploader, source);
+            repository.save(id, invoice, status, FindingReport.of(findings), sha256(file), file, Instant.now(), uploader,
+                    source, InvoiceFormat.of(invoice.specificationId(), source));
         } catch (DuplicateKeyException e) {
             // The database decides, so two uploads at the same moment cannot both succeed.
             throw new FileAlreadyUploadedException();

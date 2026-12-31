@@ -52,8 +52,13 @@ public class AuditLog {
 
     /** The newest 100 events of the company. */
     public List<AuditEvent> latest(UUID companyId) {
-        return jdbc.query("SELECT * FROM audit_event WHERE company_id = ? ORDER BY id DESC LIMIT 100",
-                AuditLog::toEvent, companyId);
+        return latest(companyId, 100);
+    }
+
+    /** The newest events of the company, capped by the caller's fixed application limit. */
+    public List<AuditEvent> latest(UUID companyId, int limit) {
+        return jdbc.query("SELECT * FROM audit_event WHERE company_id = ? ORDER BY id DESC LIMIT ?",
+                AuditLog::toEvent, companyId, limit);
     }
 
     private static AuditEvent toEvent(ResultSet rs, int row) throws SQLException {
