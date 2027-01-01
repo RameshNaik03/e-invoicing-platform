@@ -6,6 +6,7 @@ export type Route =
   | { page: 'invoice'; id: string }
   | { page: 'upload' }
   | { page: 'admin' }
+  | { page: 'password' }
   | { page: 'draft'; id: string }
   | { page: 'not-found' };
 
@@ -30,6 +31,9 @@ export function parseRoute(hash: string): Route {
   if (hash === '#/admin') {
     return { page: 'admin' };
   }
+  if (hash === '#/password') {
+    return { page: 'password' };
+  }
   return { page: 'not-found' };
 }
 
@@ -48,6 +52,7 @@ export const links = {
   invoice: (id: string) => `#/invoices/${id}`,
   upload: '#/upload',
   admin: '#/admin',
+  password: '#/password',
   draft: (id: string) => `#/drafts/${id}`,
 };
 

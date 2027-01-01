@@ -86,6 +86,8 @@ export const api = {
   login: (username: string, password: string) => request<Me>('POST', '/api/login', { username, password }),
   logout: () => request<void>('POST', '/api/logout'),
   me: () => request<Me>('GET', '/api/me'),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<Me>('POST', '/api/me/password', { currentPassword, newPassword }),
 
   invoices: () => request<Invoice[]>('GET', '/api/invoices'),
   invoice: (id: string) => request<Invoice>('GET', `/api/invoices/${encodeURIComponent(id)}`),

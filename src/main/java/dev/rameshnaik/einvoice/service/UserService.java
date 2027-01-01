@@ -21,8 +21,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Creates and disables users, and resets their passwords. There is no self-registration: an admin creates every account, always in their own
- * company. Users of other companies do not exist for them.
+ * Creates and disables users, and changes their passwords. There is no self-registration: an admin creates every
+ * account, always in their own company. Users of other companies do not exist for them.
  */
 @Service
 public class UserService {
@@ -91,7 +91,7 @@ public class UserService {
     public UserSummary resetPassword(String username, String password, Actor actor) {
         if (username.equals(actor.username())) {
             throw new ActionRefusedException(Reason.INVALID_INPUT,
-                    "You cannot reset your own password here. Ask another admin.");
+                    "You cannot reset your own password here. Use \"Change password\" instead.");
         }
         checkPassword(password);
         if (!users.resetPassword(actor.companyId(), username, passwordEncoder.encode(password), Instant.now())) {
@@ -100,6 +100,17 @@ public class UserService {
         auditLog.record(actor, AuditAction.PASSWORD_RESET, null, "User " + username);
         loginThrottle.recordSuccess(username);
         return summary(username);
+    }
+
+    /** Users change their own password. The caller has already checked the current one, see LoginController. */
+    @Transactional
+    public void changeOwnPassword(String currentPassword, String newPassword, Actor actor) {
+        checkPassword(newPassword);
+        if (newPassword.equals(currentPassword)) {
+            throw new ActionRefusedException(Reason.INVALID_INPUT, "The new password must be different from the current one.");
+        }
+        users.resetPassword(actor.companyId(), actor.username(), passwordEncoder.encode(newPassword), Instant.now());
+        auditLog.record(actor, AuditAction.PASSWORD_RESET, null, "Changed their own password");
     }
 
     /**
