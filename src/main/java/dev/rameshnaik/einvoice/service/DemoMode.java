@@ -70,6 +70,14 @@ public class DemoMode implements ApplicationRunner {
         }
     }
 
+    /** The demo users share one published password. If a visitor could change it, nobody else could log in. */
+    public void refusePasswordChange(String username) {
+        if (enabled && USERNAMES.contains(username)) {
+            throw new ActionRefusedException(Reason.FORBIDDEN,
+                    "This is a public demo: the password of the demo users cannot be changed.");
+        }
+    }
+
     /** In the demo a comment must be one of the fixed texts. No comment (null) is left to the ApprovalPolicy. */
     void checkComment(Decision decision, String comment) {
         List<String> allowed = decision == Decision.APPROVE ? APPROVE_COMMENTS : REJECT_REASONS;

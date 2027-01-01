@@ -60,6 +60,17 @@ class DemoModeIT {
     }
 
     @Test
+    void visitorsCannotChangeTheSharedPassword() throws Exception {
+        String change = "{\"currentPassword\":\"%s\",\"newPassword\":\"a-new-long-password\"}";
+        for (String user : DemoMode.USERNAMES) {
+            assertEquals(403, api.post(user, DEMO_PASSWORD, "/api/me/password", change.formatted(DEMO_PASSWORD)).statusCode());
+            assertEquals(200, api.get(user, DEMO_PASSWORD, "/api/me").statusCode());
+        }
+        assertEquals(200, api.post(ApiClient.ADMIN, "/api/me/password", change.formatted(ApiClient.PASSWORD)).statusCode(),
+                "the owner's own accounts can");
+    }
+
+    @Test
     void theLoginPageCanShowTheDemoLoginsWithoutLogin() throws Exception {
         HttpResponse<String> demo = api.getWithoutLogin("/api/demo");
         assertEquals(200, demo.statusCode());

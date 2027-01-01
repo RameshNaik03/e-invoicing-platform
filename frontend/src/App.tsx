@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import { api, onUnauthorized } from './api';
 import { AdminPage } from './pages/AdminPage';
+import { ChangePasswordPage } from './pages/ChangePasswordPage';
 import { DraftPage } from './pages/DraftPage';
 import { InvoiceDetailPage } from './pages/InvoiceDetailPage';
 import { InvoiceListPage } from './pages/InvoiceListPage';
@@ -74,6 +75,8 @@ export function App() {
   }
 
   const has = (role: Role) => me.roles.includes(role);
+  // The demo users share one published password, which the server never changes.
+  const ownPassword = !Object.keys(demo?.users ?? {}).includes(me.username);
   return (
     <>
       {demo && <DemoBanner />}
@@ -82,7 +85,7 @@ export function App() {
           E-invoicing platform
         </a>
         {/* On a phone, a menu with only "Invoices" is left out: the name of the app leads there too. */}
-        <nav aria-label="Main" className={has('UPLOADER') || has('ADMIN') ? undefined : 'single'}>
+        <nav aria-label="Main" className={has('UPLOADER') || has('ADMIN') || ownPassword ? undefined : 'single'}>
           <NavLink href={links.invoices} current={route.page === 'invoices' || route.page === 'invoice'}>
             Invoices
           </NavLink>
@@ -94,6 +97,11 @@ export function App() {
           {has('ADMIN') && (
             <NavLink href={links.admin} current={route.page === 'admin'}>
               Admin
+            </NavLink>
+          )}
+          {ownPassword && (
+            <NavLink href={links.password} current={route.page === 'password'}>
+              Change password
             </NavLink>
           )}
         </nav>
@@ -156,6 +164,8 @@ function Page({ me, route, aiEnabled, demo }: PageProps) {
       return <DraftPage key={route.id} me={me} id={route.id} />;
     case 'admin':
       return <AdminPage me={me} />;
+    case 'password':
+      return <ChangePasswordPage me={me} />;
     case 'not-found':
       return (
         <p>

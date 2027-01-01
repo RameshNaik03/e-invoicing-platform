@@ -44,6 +44,25 @@ describe('App', () => {
     expect(nav.textContent).not.toContain('Admin');
   });
 
+  it('offers to change the password, but not to the demo users', async () => {
+    const answers = (username: string) =>
+      fetchMock.mockImplementation(async (input) => {
+        const path = String(input);
+        if (path === '/api/demo') return jsonResponse(200, { demo: true, users: { 'demo-uploader': 'creates' } });
+        if (path === '/api/me') return jsonResponse(200, { username, roles: ['UPLOADER'] });
+        return jsonResponse(200, []);
+      });
+    answers('anna');
+    render(<App />);
+    expect((await screen.findByRole('link', { name: 'Change password' })).getAttribute('href')).toBe('#/password');
+    cleanup();
+
+    answers('demo-uploader');
+    render(<App />);
+    await screen.findByText('demo-uploader');
+    expect(screen.queryByRole('link', { name: 'Change password' })).toBeNull();
+  });
+
   it('explains a missing role instead of showing the admin page', async () => {
     server({ status: 200, body: { username: 'anna', roles: ['UPLOADER'] } });
     window.location.hash = '#/admin';

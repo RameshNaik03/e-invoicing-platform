@@ -7,6 +7,7 @@ describe('parseRoute', () => {
     expect(parseRoute('#/invoices')).toEqual({ page: 'invoices' });
     expect(parseRoute('#/upload')).toEqual({ page: 'upload' });
     expect(parseRoute('#/admin')).toEqual({ page: 'admin' });
+    expect(parseRoute('#/password')).toEqual({ page: 'password' });
     expect(parseRoute('#/invoices/11111111-2222-3333-4444-555555555555')).toEqual({
       page: 'invoice',
       id: '11111111-2222-3333-4444-555555555555',
