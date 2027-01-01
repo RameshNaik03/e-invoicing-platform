@@ -85,8 +85,8 @@ class CompanyRulesIT {
     void theDatabaseRefusesRowsWithoutACompany() {
         for (String sql : new String[] {
                 "INSERT INTO app_user (username, password_hash, created_at) VALUES ('it-homeless', 'x', now())",
-                "INSERT INTO invoice (id, status, file_sha256, original_file, uploaded_at) "
-                        + "VALUES (gen_random_uuid(), 'NEEDS_REVIEW', 'x', '', now())",
+                "INSERT INTO invoice (id, invoice_format, status, file_sha256, original_file, uploaded_at) "
+                        + "VALUES (gen_random_uuid(), 'UNKNOWN', 'NEEDS_REVIEW', 'x', '', now())",
                 "INSERT INTO audit_event (occurred_at, actor, action) VALUES (now(), 'x', 'INVOICE_APPROVED')"}) {
             assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(sql), sql);
         }
