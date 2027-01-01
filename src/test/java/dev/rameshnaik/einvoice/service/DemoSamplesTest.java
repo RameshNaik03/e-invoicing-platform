@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import dev.rameshnaik.einvoice.Samples;
-import dev.rameshnaik.einvoice.domain.Finding;
 import dev.rameshnaik.einvoice.domain.Invoice;
 import dev.rameshnaik.einvoice.parser.InvoiceReader;
 import dev.rameshnaik.einvoice.service.DemoSamples.Kind;
@@ -71,7 +70,7 @@ class DemoSamplesTest {
     }
 
     private static List<String> codesOf(Invoice invoice) {
-        return InvoiceValidator.withDefaultRules().validate(invoice).stream().map(Finding::code).toList();
+        return InvoiceValidator.withDefaultRules().validate(invoice).stream().map(finding -> finding.code()).toList();
     }
 
     @Test
@@ -84,6 +83,6 @@ class DemoSamplesTest {
     private static List<String> codes(Kind kind) {
         var invoice = InvoiceReader.withDefaultParsers().read(DemoSamples.xml(kind, "DEMO-1"));
         assertEquals("DEMO-1", invoice.number());
-        return InvoiceValidator.withDefaultRules().validate(invoice).stream().map(Finding::code).toList();
+        return InvoiceValidator.withDefaultRules().validate(invoice).stream().map(finding -> finding.code()).toList();
     }
 }

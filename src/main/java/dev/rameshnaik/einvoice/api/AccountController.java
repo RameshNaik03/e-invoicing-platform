@@ -7,7 +7,6 @@ import dev.rameshnaik.einvoice.security.CurrentActor;
 import dev.rameshnaik.einvoice.service.AuditService;
 import java.util.List;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -19,7 +18,7 @@ public class AccountController {
 
         static Me of(Authentication authentication, String companyName) {
             List<String> roles = authentication.getAuthorities().stream()
-                    .map(GrantedAuthority::getAuthority)
+                    .map(authority -> authority.getAuthority())
                     .filter(name -> name.startsWith("ROLE_"))
                     .map(name -> name.substring("ROLE_".length()))
                     .sorted()

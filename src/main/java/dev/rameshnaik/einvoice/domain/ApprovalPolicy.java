@@ -32,7 +32,7 @@ public final class ApprovalPolicy {
                     "You uploaded this invoice, so another approver must decide on it.");
         }
         boolean hasComment = comment != null && !comment.isBlank();
-        if (hasComment && comment.length() > MAX_COMMENT_LENGTH) {
+        if (comment != null && hasComment && comment.length() > MAX_COMMENT_LENGTH) {
             throw new ActionRefusedException(Reason.INVALID_INPUT,
                     "The comment is too long (at most " + MAX_COMMENT_LENGTH + " characters).");
         }

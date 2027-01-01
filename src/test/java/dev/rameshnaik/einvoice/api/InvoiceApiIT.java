@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.rameshnaik.einvoice.Samples;
-import dev.rameshnaik.einvoice.domain.Finding;
 import dev.rameshnaik.einvoice.persistence.InvoiceRepository;
 import dev.rameshnaik.einvoice.persistence.StoredInvoice;
 import java.lang.reflect.Proxy;
@@ -98,7 +97,7 @@ class InvoiceApiIT {
 
         List<StoredInvoice> latest = new InvoiceRepository(jdbc).findLatest(DEFAULT_COMPANY);
         assertEquals(List.of("DUP-01", "", "BR-02 BR-DE-15 BR-CO-25", "BR-CO-17"), latest.stream()
-                .map(invoice -> String.join(" ", invoice.findings().stream().map(Finding::code).toList())).toList(),
+                .map(invoice -> String.join(" ", invoice.findings().stream().map(finding -> finding.code()).toList())).toList(),
                 "every invoice has its own findings, in order");
     }
 

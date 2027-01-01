@@ -1,7 +1,6 @@
 package dev.rameshnaik.einvoice.api;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.rameshnaik.einvoice.TestPdfs;
 import dev.rameshnaik.einvoice.ai.AiAssistant;

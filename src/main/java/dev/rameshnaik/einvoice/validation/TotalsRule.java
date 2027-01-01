@@ -2,7 +2,6 @@ package dev.rameshnaik.einvoice.validation;
 
 import dev.rameshnaik.einvoice.domain.Finding;
 import dev.rameshnaik.einvoice.domain.Invoice;
-import dev.rameshnaik.einvoice.domain.Invoice.InvoiceLine;
 import dev.rameshnaik.einvoice.domain.Invoice.Totals;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -17,8 +16,8 @@ class TotalsRule implements InvoiceRule {
         Totals t = invoice.totals();
 
         if (invoice.lines().stream().allMatch(line -> line.netAmount() != null)) {
-            BigDecimal lineSum = invoice.lines().stream().map(InvoiceLine::netAmount)
-                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            BigDecimal lineSum = invoice.lines().stream().map(line -> line.netAmount())
+                    .reduce(BigDecimal.ZERO, (sum, amount) -> sum.add(amount));
             compare(findings, "BR-CO-10", "Sum of all lines", lineSum, t.lineTotal());
         }
         if (Amounts.allPresent(t.lineTotal())) {

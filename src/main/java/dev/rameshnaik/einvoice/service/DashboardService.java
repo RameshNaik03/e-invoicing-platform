@@ -62,7 +62,7 @@ public class DashboardService {
     }
 
     private static long sum(Map<InvoiceStatus, Long> values) {
-        return values.values().stream().mapToLong(Long::longValue).sum();
+        return values.values().stream().mapToLong(count -> count).sum();
     }
 
     private static List<StatusTotal> statusTotals(Map<InvoiceStatus, Long> values) {

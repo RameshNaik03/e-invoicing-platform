@@ -15,7 +15,6 @@ import dev.rameshnaik.einvoice.ai.AiAssistant;
 import dev.rameshnaik.einvoice.ai.FakeAssistant;
 import java.net.CookieManager;
 import java.net.CookiePolicy;
-import java.net.HttpCookie;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -367,7 +366,7 @@ class CompanyIsolationIT {
 
     private String csrfToken() {
         return cookies.getCookieStore().getCookies().stream().filter(cookie -> cookie.getName().equals("XSRF-TOKEN"))
-                .map(HttpCookie::getValue).findFirst().orElseThrow();
+                .map(cookie -> cookie.getValue()).findFirst().orElseThrow();
     }
 
     private URI uri(String path) {

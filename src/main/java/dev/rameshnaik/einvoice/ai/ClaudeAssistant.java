@@ -19,7 +19,7 @@ import com.anthropic.models.beta.messages.BetaStopReason;
 import com.anthropic.models.beta.messages.MessageCreateParams;
 import com.anthropic.models.beta.messages.StructuredMessage;
 import com.anthropic.models.beta.messages.StructuredMessageCreateParams;
-import com.anthropic.models.beta.messages.StructuredTextBlock;
+import com.anthropic.models.beta.messages.StructuredOutputConfig;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
@@ -83,7 +83,10 @@ public class ClaudeAssistant implements AiAssistant {
     /** Building the request checks locally that the record makes a valid schema. Tested without the API. */
     StructuredMessageCreateParams<Explanation> explainRequest(String invoiceFacts) {
         return MessageCreateParams.builder()
-                .outputConfig(Explanation.class, BetaOutputConfig.Effort.LOW)
+                .outputConfig(StructuredOutputConfig.<Explanation>builder()
+                        .format(Explanation.class)
+                        .effort(BetaOutputConfig.Effort.LOW)
+                        .build())
                 .model(model)
                 .maxTokens(8000L)
                 .system(EXPLAIN_INSTRUCTIONS)
@@ -98,7 +101,10 @@ public class ClaudeAssistant implements AiAssistant {
                 .base64Source(Base64.getEncoder().encodeToString(pdf))
                 .build();
         return MessageCreateParams.builder()
-                .outputConfig(InvoiceData.class, BetaOutputConfig.Effort.MEDIUM)
+                .outputConfig(StructuredOutputConfig.<InvoiceData>builder()
+                        .format(InvoiceData.class)
+                        .effort(BetaOutputConfig.Effort.MEDIUM)
+                        .build())
                 .model(model)
                 .maxTokens(16000L)
                 .system(READ_INSTRUCTIONS)
@@ -115,7 +121,7 @@ public class ClaudeAssistant implements AiAssistant {
             StructuredMessage<T> response = client().beta().messages().create(params);
             log.info("AI {}: model {}, {} input and {} output tokens, stop reason {}", task,
                     response.model().asString(), response.usage().inputTokens(), response.usage().outputTokens(),
-                    response.stopReason().map(Object::toString).orElse("none"));
+                    response.stopReason().map(reason -> reason.toString()).orElse("none"));
             BetaStopReason stop = response.stopReason().orElse(null);
             if (BetaStopReason.REFUSAL.equals(stop)) {
                 throw new AiUnavailableException("The AI declined this request. Please handle it without AI help.");
@@ -127,7 +133,7 @@ public class ClaudeAssistant implements AiAssistant {
             T value = response.content().stream()
                     .flatMap(block -> block.text().stream())
                     .reduce((earlier, last) -> last)
-                    .map(StructuredTextBlock::text)
+                    .map(block -> block.text())
                     .orElseThrow(() -> new AiUnavailableException("The AI gave no answer. Try again."));
             return new Answer<>(value, response.model().asString());
         } catch (UnauthorizedException | PermissionDeniedException | NoCredentialsException

@@ -177,7 +177,7 @@ class InvoiceValidatorTest {
                 "<cbc:CustomizationID>" + XRECHNUNG + "</cbc:CustomizationID>", "",
                 "<cbc:ID>RE-2026-001</cbc:ID>", ""));
         assertEquals(List.of("BR-02"), validator.validate(noSpecification, InvoiceSource.AI_CONFIRMED).stream()
-                .map(Finding::code).toList());
+                .map(finding -> finding.code()).toList());
     }
 
     /** A sample with several pieces of text replaced: old, new, old, new... */
@@ -191,7 +191,7 @@ class InvoiceValidatorTest {
     }
 
     private List<String> codesOf(byte[] file) {
-        return validator.validate(InvoiceReader.withDefaultParsers().read(file)).stream().map(Finding::code).toList();
+        return validator.validate(InvoiceReader.withDefaultParsers().read(file)).stream().map(finding -> finding.code()).toList();
     }
 
     private List<Finding> check(byte[] file) {
@@ -199,6 +199,6 @@ class InvoiceValidatorTest {
     }
 
     private List<String> codes(byte[] file) {
-        return check(file).stream().map(Finding::code).toList();
+        return check(file).stream().map(finding -> finding.code()).toList();
     }
 }

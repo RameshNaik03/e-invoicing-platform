@@ -39,7 +39,7 @@ class FindingReportTest {
         assertEquals(200, report.listed().size());
         assertEquals(5003, report.total());
         assertEquals(all.subList(0, 198), report.listed().subList(0, 198));
-        assertEquals(List.of("first", "duplicate"), report.listed().subList(198, 200).stream().map(Finding::message).toList());
+        assertEquals(List.of("first", "duplicate"), report.listed().subList(198, 200).stream().map(finding -> finding.message()).toList());
     }
 
     private static List<Finding> lines(int count) {

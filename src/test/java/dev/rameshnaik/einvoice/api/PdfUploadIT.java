@@ -103,7 +103,7 @@ class PdfUploadIT {
                 JSON.readTree(api.get(UPLOADER, "/api/invoices").body()).get(1))) {
             assertEquals(19_000 + others, saved.get("problemCount").asInt());
             assertEquals(200, saved.get("findings").size());
-            assertEquals("NEEDS_REVIEW", saved.get("status").asText());
+            assertEquals("NEEDS_REVIEW", saved.get("status").asString());
             assertTrue(saved.get("findings").toString().contains("BR-CO-17"), "the VAT problem is not hidden");
             assertFalse(saved.get("findings").toString().contains("TOTAL"), "the extra row stays internal");
         }

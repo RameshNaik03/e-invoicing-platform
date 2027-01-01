@@ -110,7 +110,7 @@ public class InvoiceRepository {
         List<StoredInvoice> latest = jdbc.query(
                 "SELECT " + COLUMNS + " FROM invoice WHERE company_id = ? ORDER BY uploaded_at DESC LIMIT 100",
                 (rs, row) -> toInvoice(rs), companyId);
-        Map<UUID, FindingReport> reports = reportsOf(latest.stream().map(StoredInvoice::id).toList());
+        Map<UUID, FindingReport> reports = reportsOf(latest.stream().map(invoice -> invoice.id()).toList());
         return latest.stream().map(invoice -> invoice.with(reports.getOrDefault(invoice.id(), NO_FINDINGS))).toList();
     }
 
@@ -159,7 +159,7 @@ public class InvoiceRepository {
         List<StoredInvoice> recent = jdbc.query(
                 "SELECT " + COLUMNS + " FROM invoice WHERE company_id = ? ORDER BY uploaded_at DESC LIMIT ?",
                 (rs, row) -> toInvoice(rs), companyId, limit);
-        Map<UUID, FindingReport> reports = reportsOf(recent.stream().map(StoredInvoice::id).toList());
+        Map<UUID, FindingReport> reports = reportsOf(recent.stream().map(invoice -> invoice.id()).toList());
         return recent.stream().map(invoice -> invoice.with(reports.getOrDefault(invoice.id(), NO_FINDINGS))).toList();
     }
 

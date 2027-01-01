@@ -83,10 +83,10 @@ class ConnectionPoolIT {
         List<CompletableFuture<Integer>> answers = new ArrayList<>();
         for (int i = 0; i < 100; i++) {
             answers.add(browser.sendAsync(request("/api/invoices").build(), HttpResponse.BodyHandlers.ofString())
-                    .thenApply(HttpResponse::statusCode));
+                    .thenApply(response -> response.statusCode()));
         }
         TreeMap<Integer, Integer> statuses = new TreeMap<>();
-        answers.forEach(answer -> statuses.merge(answer.join(), 1, Integer::sum));
+        answers.forEach(answer -> statuses.merge(answer.join(), 1, (count, one) -> count + one));
         assertEquals("{200=100}", statuses.toString());
     }
 

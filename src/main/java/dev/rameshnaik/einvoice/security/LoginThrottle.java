@@ -42,7 +42,7 @@ public class LoginThrottle {
 
     /** How long this username must still wait, or empty if it may try to log in now. */
     public synchronized Optional<Duration> blockedFor(String username) {
-        return refusal(username, false).map(Refusal::retryAfter);
+        return refusal(username, false).map(refusal -> refusal.retryAfter());
     }
 
     /**

@@ -49,7 +49,7 @@ class InvoiceDataConverterTest {
 
         List<Finding> findings = InvoiceValidator.withDefaultRules().validate(InvoiceDataConverter.toInvoice(noRate), InvoiceSource.AI_CONFIRMED);
 
-        assertEquals(List.of("VAT-02"), findings.stream().map(Finding::code).toList());
+        assertEquals(List.of("VAT-02"), findings.stream().map(finding -> finding.code()).toList());
         assertEquals("A VAT breakdown entry has no rate.", findings.get(0).message());
     }
 

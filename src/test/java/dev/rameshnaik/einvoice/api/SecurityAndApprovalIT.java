@@ -183,7 +183,7 @@ class SecurityAndApprovalIT {
         CompletableFuture<HttpResponse<String>> second =
                 api.postAsync(APPROVER_2, invoice + "/reject", "{\"reason\":\"Duplicate\"}");
 
-        List<Integer> statuses = Stream.of(first.join(), second.join()).map(HttpResponse::statusCode).sorted().toList();
+        List<Integer> statuses = Stream.of(first.join(), second.join()).map(response -> response.statusCode()).sorted().toList();
         assertEquals(List.of(200, 409), statuses);
     }
 
