@@ -2,6 +2,7 @@ import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { api, ApiError, onUnauthorized } from './api';
 import { AdminPage } from './pages/AdminPage';
 import { AuditHistoryPage } from './pages/AuditHistoryPage';
+import { ChangePasswordPage } from './pages/ChangePasswordPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { DraftPage } from './pages/DraftPage';
 import { InvoiceDetailPage } from './pages/InvoiceDetailPage';
@@ -112,6 +113,8 @@ export function App() {
   }
 
   const has = (role: Role) => me.roles.includes(role);
+  // The demo users share one published password, which the server never changes.
+  const ownPassword = !Object.keys(demo?.users ?? {}).includes(me.username);
   return (
     <div className="app-shell">
       <aside id="sidebar" className={`sidebar${menuOpen ? ' sidebar-open' : ''}`}>
@@ -160,6 +163,11 @@ export function App() {
                 Users
               </NavLink>
             </>
+          )}
+          {ownPassword && (
+            <NavLink href={links.password} current={route.page === 'password'} onClick={() => setMenuOpen(false)}>
+              Change password
+            </NavLink>
           )}
         </nav>
         <div className="sidebar-footer">
@@ -266,6 +274,8 @@ function Page({ me, route, aiEnabled, demo, onDashboardLoaded }: PageProps) {
       return <AdminPage me={me} />;
     case 'audit':
       return <AuditHistoryPage />;
+    case 'password':
+      return <ChangePasswordPage me={me} />;
     case 'not-found':
       return (
         <p>

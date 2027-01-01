@@ -730,6 +730,18 @@ legend {
   margin-top: 28px;
 }
 
+.own-password {
+  max-width: 480px;
+}
+
+.own-password button {
+  margin-top: 20px;
+}
+
+input[hidden] {
+  display: none;
+}
+
 /* --- Login --- */
 
 .login {

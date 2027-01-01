@@ -284,7 +284,7 @@ class CompanyIsolationIT {
                 // Only on a demo server, where every visitor shares the data on purpose.
                 "POST /api/demo/invoices",
                 // No company data.
-                "GET /api/me", "GET /api/settings", "GET /api/csrf", "GET /api/health", "GET /api/demo",
+                "GET /api/me", "POST /api/me/password", "GET /api/settings", "GET /api/csrf", "GET /api/health", "GET /api/demo",
                 "POST /api/login"));
 
         Set<String> found = new TreeSet<>();

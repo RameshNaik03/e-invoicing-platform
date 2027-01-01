@@ -70,6 +70,7 @@ it runs on a server.
 | Upload | UPLOADER | Choose an XML or PDF file; you land on the new invoice. With AI help on, a plain PDF gets a "Read with AI" button. On a demo server: buttons that create sample invoices instead |
 | Invoice | any user | The six checks with the problems found, the decision, amounts, history, and a link to the original file. Approvers also see Approve / Reject with a reason field and are told up front when a rule stops them (own upload, already decided, comment missing). With AI help on, an invoice with problems has an "Explain with AI" button |
 | Check what the AI read | the UPLOADER who had the PDF read | The PDF next to a form with the values the AI read. Correct them, then Confirm or Discard |
+| Change password | any user except the demo users | Your current password and the new one, twice |
 | Admin | ADMIN | Users (create, reset password, disable) and the audit log |
 
 **The app checks, you decide.** The dark green half of a page shows what the app checked by itself. The yellow half
@@ -194,6 +195,7 @@ passwords for one username within 15 minutes, every login with that username get
 | `GET /api/invoices/{id}/file` | any user | The file exactly as uploaded: a PDF opens in the browser, XML is downloaded. 404 if there is no such invoice |
 | `GET /api/invoices/{id}/history` | any user | The audit events of one invoice |
 | `GET /api/me` | any user | Your username and roles |
+| `POST /api/me/password` with `{"currentPassword", "newPassword"}` | any user except the demo users | A new password for yourself. This browser stays logged in, your other sessions end. 400 current password wrong or new one not allowed, 403 demo user, 429 too many wrong ones |
 | `GET /api/users`, `POST /api/users` with `{"username", "password", "roles"}` | ADMIN | List or create users |
 | `POST /api/users/{username}/disable` | ADMIN | The user can no longer log in, and an open browser session of theirs ends at its next request |
 | `POST /api/users/{username}/password` with `{"password"}` | ADMIN | A new password for another user of the company. Their open sessions end. 400 too short or your own account, 404 |
@@ -267,6 +269,8 @@ The log says whether it worked. The new admin then creates the other users of th
 
 ## Forgotten passwords
 
+Whoever still knows their password changes it with "Change password" in the menu.
+
 An admin gives a user of the same company a new password on the Admin page. The old one stops working at once, the
 user's open sessions end, and the audit log records it. Nobody can read the old password: only its hash is stored.
 
@@ -287,8 +291,8 @@ login page: the app knows no email address, so it could not check who is asking.
 
 ## Audit log
 
-Every upload, approval, rejection, new user, disabled user, password reset and failed or blocked login is written to `audit_event`, with who,
-when and which invoice. Each event is saved in the same transaction as the change, so there is never a change without
+Every upload, approval, rejection, new user, disabled user, password reset or change, and failed or blocked login is
+written to `audit_event`, with who, when and which invoice. Each event is saved in the same transaction as the change, so there is never a change without
 its record. The table is **append-only**: a database trigger refuses `UPDATE`, `DELETE` and `TRUNCATE`, so even a bug
 in the app cannot change history. A failed login with a username that does not exist belongs to no company, so it is
 stored but no admin sees it in the app.
@@ -494,7 +498,7 @@ To add a format, write a class that implements `InvoiceParser` and add it in `In
   profile and demo mode on. A private installation (without demo mode) has not been tried on Render yet.
 - The free Render database is deleted after 30 days, and the free web service sleeps, so the first visit after a
   quiet time waits about a minute.
-- Users cannot change their own password yet, and a disabled user cannot be enabled again through the API.
+- A disabled user cannot be enabled again through the API.
 - Invoices uploaded before phase 3 have no uploader, so the four-eyes rule cannot apply to them.
 - The samples use invented companies. `valid.xml`, `valid-cii.xml` and the XML inside `valid-zugferd.pdf` pass the
   official KoSIT validator (1.6.3, XRechnung 3.0.2 configuration of 2026-08-31). The other samples are simplified and
@@ -509,5 +513,5 @@ To add a format, write a class that implements `InvoiceParser` and add it in `In
 5. **AI explanations and data extraction from plain PDFs, confirmed by a person** (done)
 6. **Docker image, cloud deployment and a live demo** (done)
 
-Ideas for later: paging, changing your own password, enabling a disabled user, a shared login throttle (for
+Ideas for later: paging, enabling a disabled user, a shared login throttle (for
 several instances), and checks against the official XRechnung Schematron rules.

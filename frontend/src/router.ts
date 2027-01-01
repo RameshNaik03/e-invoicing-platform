@@ -10,6 +10,7 @@ export type Route =
   | { page: 'problems' }
   | { page: 'audit' }
   | { page: 'users' }
+  | { page: 'password' }
   | { page: 'draft'; id: string }
   | { page: 'not-found' };
 
@@ -49,6 +50,9 @@ export function parseRoute(hash: string): Route {
   if (hash === '#/users' || hash === '#/admin') {
     return { page: 'users' };
   }
+  if (hash === '#/password') {
+    return { page: 'password' };
+  }
   return { page: 'not-found' };
 }
 
@@ -72,6 +76,7 @@ export const links = {
   audit: '#/audit',
   users: '#/users',
   admin: '#/users',
+  password: '#/password',
   draft: (id: string) => `#/drafts/${id}`,
 };
 

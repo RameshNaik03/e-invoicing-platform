@@ -6,6 +6,7 @@ import static dev.rameshnaik.einvoice.api.ApiClient.PASSWORD;
 import static dev.rameshnaik.einvoice.api.ApiClient.UPLOADER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.rameshnaik.einvoice.service.AdminRecovery;
@@ -29,7 +30,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-/** An admin resets the password of a user, and the server's owner that of an admin who is locked out. */
+/** Users change their own password, an admin resets that of a user, and the server's owner that of an admin who is locked out. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "spring.datasource.hikari.schema=integration_test",
         "spring.flyway.default-schema=integration_test"})
@@ -122,6 +123,88 @@ class PasswordResetIT {
         assertEquals(401, api.get(user, NEW_PASSWORD, "/api/me").statusCode());
     }
 
+    // --- The own password ---
+
+    @Test
+    void usersChangeTheirOwnPassword() throws Exception {
+        Map<String, Object> before = everythingButThePassword(user);
+        String others = hash(ADMIN) + hash(UPLOADER);
+        CookieManager cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+        HttpClient here = session(user, cookies);
+        HttpClient elsewhere = session(user);
+        String oldSession = cookie(cookies, "JSESSIONID");
+
+        HttpResponse<String> answer = change(here, cookies, PASSWORD, NEW_PASSWORD);
+
+        assertEquals(200, answer.statusCode(), answer.body());
+        assertFalse(answer.body().contains(NEW_PASSWORD));
+        assertTrue(answer.body().contains("\"companyName\":\"Default Company\""), answer.body());
+        assertEquals(200, me(here), "stays logged in");
+        assertNotEquals(oldSession, cookie(cookies, "JSESSIONID"));
+        assertEquals(401, me(elsewhere));
+        assertEquals(200, api.get(user, NEW_PASSWORD, "/api/me").statusCode());
+        assertEquals(401, api.get(user, PASSWORD, "/api/me").statusCode());
+        assertEquals(before, everythingButThePassword(user));
+        assertEquals(others, hash(ADMIN) + hash(UPLOADER));
+        assertTrue(hash(user).startsWith("{bcrypt}"));
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM audit_event WHERE action = 'PASSWORD_RESET' "
+                + "AND actor = ? AND details = 'Changed their own password'", Integer.class, user));
+    }
+
+    @Test
+    void anAdminCanDoItTooAndScriptsGetNoSession() throws Exception {
+        String admin = user + "-admin";
+        create(admin, "\"ADMIN\"");
+
+        HttpResponse<String> answer = api.post(admin, PASSWORD, "/api/me/password", passwords(PASSWORD, NEW_PASSWORD));
+
+        assertEquals(200, answer.statusCode(), answer.body());
+        assertTrue(answer.headers().allValues("Set-Cookie").stream().noneMatch(c -> c.startsWith("JSESSIONID")));
+        assertEquals(200, api.get(admin, NEW_PASSWORD, "/api/users").statusCode());
+    }
+
+    @Test
+    void wrongOrBadPasswordsChangeNothing() throws Exception {
+        String before = hash(user);
+        CookieManager cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+        HttpClient browser = session(user, cookies);
+
+        assertEquals(400, change(browser, cookies, PASSWORD, "too short").statusCode());
+        assertEquals(400, change(browser, cookies, PASSWORD, "x".repeat(73)).statusCode());
+        assertEquals(400, change(browser, cookies, PASSWORD, PASSWORD).statusCode());
+        assertEquals(400, api.post(user, "/api/me/password", "{\"currentPassword\":\"" + PASSWORD + "\"}").statusCode());
+        assertEquals(400, api.post(user, "/api/me/password", "{\"newPassword\":\"" + NEW_PASSWORD + "\"}").statusCode());
+        assertEquals(403, browser.send(request("/api/me/password").header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(passwords(PASSWORD, NEW_PASSWORD))).build(),
+                HttpResponse.BodyHandlers.ofString()).statusCode(), "no CSRF token");
+        HttpResponse<String> stranger = HttpClient.newHttpClient().send(request("/api/me/password")
+                .header("Content-Type", "application/json").header("Authorization", ApiClient.basic("nobody", "x"))
+                .POST(HttpRequest.BodyPublishers.ofString(passwords(PASSWORD, NEW_PASSWORD))).build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(401, stranger.statusCode());
+
+        assertEquals(before, hash(user));
+        assertEquals(200, me(browser));
+    }
+
+    @Test
+    void theCurrentPasswordCannotBeGuessedInAnOpenSession() throws Exception {
+        String before = hash(user);
+        CookieManager cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+        HttpClient browser = session(user, cookies);
+        for (int i = 0; i < 5; i++) {
+            assertEquals(400, change(browser, cookies, "guess number " + i, NEW_PASSWORD).statusCode());
+        }
+
+        HttpResponse<String> right = change(browser, cookies, PASSWORD, NEW_PASSWORD);
+
+        assertEquals(429, right.statusCode());
+        assertTrue(right.headers().firstValue("Retry-After").isPresent());
+        assertEquals(before, hash(user));
+        assertEquals(6, jdbc.queryForObject("SELECT count(*) FROM audit_event WHERE action = 'LOGIN_FAILED' "
+                + "AND actor = ?", Integer.class, user));
+    }
+
     // --- An admin who is locked out ---
 
     @Test
@@ -188,11 +271,30 @@ class PasswordResetIT {
     }
 
     private HttpClient session(String name) throws Exception {
-        CookieManager cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+        return session(name, new CookieManager(null, CookiePolicy.ACCEPT_ALL));
+    }
+
+    private static String passwords(String current, String replacement) {
+        return "{\"currentPassword\":\"" + current + "\",\"newPassword\":\"" + replacement + "\"}";
+    }
+
+    private HttpResponse<String> change(HttpClient browser, CookieManager cookies, String current, String replacement)
+            throws Exception {
+        return browser.send(request("/api/me/password").header("X-XSRF-TOKEN", cookie(cookies, "XSRF-TOKEN"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(passwords(current, replacement))).build(),
+                HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static String cookie(CookieManager cookies, String name) {
+        return cookies.getCookieStore().getCookies().stream().filter(c -> c.getName().equals(name))
+                .findFirst().orElseThrow().getValue();
+    }
+
+    private HttpClient session(String name, CookieManager cookies) throws Exception {
         HttpClient browser = HttpClient.newBuilder().cookieHandler(cookies).build();
         browser.send(request("/api/csrf").build(), HttpResponse.BodyHandlers.ofString());
-        String token = cookies.getCookieStore().getCookies().stream().filter(c -> c.getName().equals("XSRF-TOKEN"))
-                .findFirst().orElseThrow().getValue();
+        String token = cookie(cookies, "XSRF-TOKEN");
         assertEquals(200, browser.send(request("/api/login").header("X-XSRF-TOKEN", token)
                 .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString("{\"username\":\""
                         + name + "\",\"password\":\"" + PASSWORD + "\"}")).build(),
