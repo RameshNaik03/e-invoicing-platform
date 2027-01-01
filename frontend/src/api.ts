@@ -1,4 +1,17 @@
-import type { AuditEvent, DemoInfo, Draft, Explanation, Invoice, InvoiceData, Me, Role, SampleKind, Settings, UserSummary } from './types';
+import type {
+  AuditEvent,
+  DashboardData,
+  DemoInfo,
+  Draft,
+  Explanation,
+  Invoice,
+  InvoiceData,
+  Me,
+  Role,
+  SampleKind,
+  Settings,
+  UserSummary,
+} from './types';
 
 /** An answer from the server that is not a success. `message` is meant for the user. */
 export class ApiError extends Error {
@@ -88,6 +101,7 @@ export const api = {
   me: () => request<Me>('GET', '/api/me'),
 
   invoices: () => request<Invoice[]>('GET', '/api/invoices'),
+  dashboard: (days: 7 | 30 | 90 = 7) => request<DashboardData>('GET', `/api/dashboard?days=${days}`),
   invoice: (id: string) => request<Invoice>('GET', `/api/invoices/${encodeURIComponent(id)}`),
   history: (id: string) => request<AuditEvent[]>('GET', `/api/invoices/${encodeURIComponent(id)}/history`),
   upload: (file: File) => {

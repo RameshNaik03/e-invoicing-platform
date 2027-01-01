@@ -18,12 +18,13 @@ export function dateTime(iso: string | null, options: { seconds?: boolean } = {}
     hour: '2-digit',
     minute: '2-digit',
     second: options.seconds ? '2-digit' : undefined,
+    timeZone: 'Europe/Berlin',
   });
 }
 
 /** Only the day of a moment in time, for example "26.12.2026". */
 export function day(iso: string | null): string {
-  return local(iso, { day: '2-digit', month: '2-digit', year: 'numeric' });
+  return local(iso, { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Berlin' });
 }
 
 function local(iso: string | null, format: Intl.DateTimeFormatOptions): string {

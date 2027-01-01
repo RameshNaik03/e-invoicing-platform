@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, ApiError } from '../api';
 import { App } from '../App';
-import { DEMO, invoice, jsonResponse } from '../testData';
+import { DEMO, dashboard, invoice, jsonResponse } from '../testData';
 import { SampleInvoicePage } from './SampleInvoicePage';
 
 beforeEach(() => {
@@ -23,7 +23,10 @@ function renderApp(demo: object) {
     vi.fn<typeof fetch>(async (input) => {
       const path = String(input);
       if (path === '/api/demo') return jsonResponse(200, demo);
-      if (path === '/api/me') return jsonResponse(200, { username: 'demo-uploader', roles: ['UPLOADER'] });
+      if (path === '/api/me') {
+        return jsonResponse(200, { username: 'demo-uploader', roles: ['UPLOADER'], companyName: 'Example Company' });
+      }
+      if (path.startsWith('/api/dashboard')) return jsonResponse(200, dashboard());
       return jsonResponse(200, {});
     }),
   );
@@ -59,7 +62,7 @@ describe('SampleInvoicePage', () => {
     renderApp(DEMO);
     expect(await screen.findByRole('heading', { name: 'Create a sample invoice' })).toBeTruthy();
     expect(screen.queryByLabelText('File')).toBeNull();
-    expect(screen.getByRole('navigation', { name: 'Main' }).textContent).toContain('Sample invoices');
+    expect(screen.getByRole('navigation', { name: 'Main' }).textContent).toContain('Upload samples');
   });
 
   it('is not shown on a normal server', async () => {

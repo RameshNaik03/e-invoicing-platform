@@ -11,6 +11,7 @@ export const ALL_STATUSES: InvoiceStatus[] = ['READY_FOR_APPROVAL', 'NEEDS_REVIE
 export interface Me {
   username: string;
   roles: Role[];
+  companyName: string;
 }
 
 export interface Finding {
@@ -45,10 +46,38 @@ export interface Invoice {
   decidedAt: string | null;
   decisionComment: string | null;
   source: InvoiceSource;
+  invoiceFormat: InvoiceFormat;
 }
 
 /** Where the data came from. AI_CONFIRMED: read by AI from a plain PDF, then checked by the uploader. */
 export type InvoiceSource = 'XML' | 'PDF_ATTACHMENT' | 'AI_CONFIRMED';
+
+export type InvoiceFormat = 'XRECHNUNG' | 'ZUGFERD' | 'OTHER' | 'UNKNOWN';
+
+export interface DashboardStatusTotal {
+  status: InvoiceStatus;
+  count: number;
+}
+
+export interface DashboardDailyTotals {
+  date: string;
+  byStatus: DashboardStatusTotal[];
+}
+
+export interface DashboardData {
+  companyName: string;
+  days: 7 | 30 | 90;
+  invoiceCount: number;
+  previousInvoiceCount: number;
+  totalsByStatus: DashboardStatusTotal[];
+  previousTotalsByStatus: DashboardStatusTotal[];
+  invoicesPerDay: DashboardDailyTotals[];
+  invoicesWithProblems: number;
+  invoicesWithoutProblems: number;
+  waitingForApproval: number;
+  recentInvoices: Invoice[];
+  recentActivity: AuditEvent[];
+}
 
 /** GET /api/demo. Everything but `demo` only on a public demo server. */
 export interface DemoInfo {

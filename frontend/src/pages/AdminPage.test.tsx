@@ -10,7 +10,6 @@ const ADMIN: UserSummary = { ...ANNA, username: 'admin', roles: ['ADMIN'] };
 
 beforeEach(() => {
   vi.spyOn(api, 'users').mockResolvedValue([ADMIN, ANNA]);
-  vi.spyOn(api, 'auditEvents').mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -19,7 +18,7 @@ afterEach(() => {
 });
 
 async function openForm() {
-  render(<AdminPage me={{ username: 'admin', roles: ['ADMIN'] }} />);
+  render(<AdminPage me={{ username: 'admin', roles: ['ADMIN'], companyName: 'Example Company' }} />);
   await userEvent.click(await screen.findByRole('button', { name: 'Reset password' }));
   return within(screen.getByRole('form', { name: 'Reset the password of anna' }));
 }

@@ -2,10 +2,14 @@ import { useEffect, useState } from 'react';
 
 /** The pages of the app. The URL hash holds the page, so links, reload and the back button all work. */
 export type Route =
+  | { page: 'dashboard' }
   | { page: 'invoices' }
   | { page: 'invoice'; id: string }
   | { page: 'upload' }
-  | { page: 'admin' }
+  | { page: 'waiting' }
+  | { page: 'problems' }
+  | { page: 'audit' }
+  | { page: 'users' }
   | { page: 'draft'; id: string }
   | { page: 'not-found' };
 
@@ -13,7 +17,13 @@ const INVOICE = /^#\/invoices\/([0-9a-fA-F-]{36})$/;
 const DRAFT = /^#\/drafts\/([0-9a-fA-F-]{36})$/;
 
 export function parseRoute(hash: string): Route {
-  if (hash === '' || hash === '#' || hash === '#/' || hash === '#/invoices') {
+  if (hash === '' || hash === '#' || hash === '#/') {
+    return { page: 'dashboard' };
+  }
+  if (hash === '#/dashboard') {
+    return { page: 'dashboard' };
+  }
+  if (hash === '#/invoices') {
     return { page: 'invoices' };
   }
   const invoice = INVOICE.exec(hash);
@@ -27,8 +37,17 @@ export function parseRoute(hash: string): Route {
   if (hash === '#/upload') {
     return { page: 'upload' };
   }
-  if (hash === '#/admin') {
-    return { page: 'admin' };
+  if (hash === '#/waiting') {
+    return { page: 'waiting' };
+  }
+  if (hash === '#/problems') {
+    return { page: 'problems' };
+  }
+  if (hash === '#/audit') {
+    return { page: 'audit' };
+  }
+  if (hash === '#/users' || hash === '#/admin') {
+    return { page: 'users' };
   }
   return { page: 'not-found' };
 }
@@ -44,10 +63,15 @@ export function useRoute(): Route {
 }
 
 export const links = {
+  dashboard: '#/dashboard',
   invoices: '#/invoices',
   invoice: (id: string) => `#/invoices/${id}`,
   upload: '#/upload',
-  admin: '#/admin',
+  waiting: '#/waiting',
+  problems: '#/problems',
+  audit: '#/audit',
+  users: '#/users',
+  admin: '#/users',
   draft: (id: string) => `#/drafts/${id}`,
 };
 

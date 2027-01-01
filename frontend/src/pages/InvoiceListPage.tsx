@@ -6,7 +6,7 @@ import { Person } from '../components/Person';
 import { day, money, text } from '../format';
 import { links } from '../router';
 import { isDecided } from '../rules';
-import type { Invoice } from '../types';
+import type { Invoice, InvoiceFormat } from '../types';
 
 const FILTERS: { label: string; matches: (invoice: Invoice) => boolean }[] = [
   { label: 'All', matches: () => true },
@@ -15,7 +15,16 @@ const FILTERS: { label: string; matches: (invoice: Invoice) => boolean }[] = [
   { label: 'Rejected', matches: (invoice) => invoice.status === 'REJECTED' },
 ];
 
-export function InvoiceListPage() {
+const FORMAT_LABELS: Record<InvoiceFormat, string> = {
+  XRECHNUNG: 'XRechnung',
+  ZUGFERD: 'ZUGFeRD',
+  OTHER: 'Other',
+  UNKNOWN: 'Unknown',
+};
+
+type View = 'all' | 'waiting' | 'problems';
+
+export function InvoiceListPage({ view = 'all' }: { view?: View }) {
   const [invoices, setInvoices] = useState<Invoice[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState(FILTERS[0]);
@@ -30,34 +39,49 @@ export function InvoiceListPage() {
   if (!invoices) {
     return <p>Loading…</p>;
   }
-  const shown = invoices.filter(filter.matches);
-  const waiting = invoices.filter((invoice) => !isDecided(invoice.status)).length;
+  const matches = view === 'waiting'
+    ? (invoice: Invoice) => !isDecided(invoice.status)
+    : view === 'problems'
+      ? (invoice: Invoice) => invoice.problemCount > 0
+      : filter.matches;
+  const shown = invoices.filter(matches);
+  const title = view === 'waiting' ? 'Waiting for approval' : view === 'problems' ? 'Problems' : 'Invoices';
 
   return (
     <>
       <div className="page-head">
         <div>
-          <h1>Invoices</h1>
-          <p className="sub">
-            {waiting === 0 ? 'None are' : waiting === 1 ? '1 is' : `${waiting} are`} waiting for a decision
-          </p>
+          <h1>{title}</h1>
+          <p className="sub">The newest 100 invoices from your company.</p>
         </div>
-        <div className="filters" role="group" aria-label="Show">
-          {FILTERS.map((option) => (
-            <button
-              key={option.label}
-              type="button"
-              className={option === filter ? undefined : 'secondary'}
-              aria-pressed={option === filter}
-              onClick={() => setFilter(option)}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
+        {view === 'all' && (
+          <div className="filters" role="group" aria-label="Show">
+            {FILTERS.map((option) => (
+              <button
+                key={option.label}
+                type="button"
+                className={option === filter ? undefined : 'secondary'}
+                aria-pressed={option === filter}
+                onClick={() => setFilter(option)}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
       {shown.length === 0 ? (
-        <p>No invoices{filter === FILTERS[0] ? ' yet' : ' with this status'}.</p>
+        <p>
+          {invoices.length === 0
+            ? 'No invoices yet.'
+            : view === 'waiting'
+              ? 'No invoices are waiting for approval.'
+              : view === 'problems'
+                ? 'No invoices with problems.'
+                : filter === FILTERS[0]
+                  ? 'No invoices yet.'
+                  : 'No invoices with this status.'}
+        </p>
       ) : (
         // The rows are laid out as a grid, which makes browsers forget that this is a table. The roles say it again.
         <table className="invoice-list" role="table">
@@ -75,7 +99,6 @@ export function InvoiceListPage() {
           </tbody>
         </table>
       )}
-      <p className="hint">The newest 100 invoices.</p>
     </>
   );
 }
@@ -91,6 +114,7 @@ function InvoiceRow({ invoice }: { invoice: Invoice }) {
           <a className="row-link" href={links.invoice(invoice.id)}>
             {invoice.number ?? '(no number)'}
           </a>
+          <span className="hint">Format: {FORMAT_LABELS[invoice.invoiceFormat]}</span>
         </div>
         <div className="total">{money(invoice.grossTotal, invoice.currency)}</div>
       </td>

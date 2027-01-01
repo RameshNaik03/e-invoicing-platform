@@ -9,7 +9,7 @@ describe('whyNoDecision', () => {
   });
 
   it('explains the four-eyes rule on your own upload', () => {
-    const both = { username: 'anna', roles: ['UPLOADER', 'APPROVER'] as const };
+    const both = { username: 'anna', roles: ['UPLOADER', 'APPROVER'] as const, companyName: 'Example Company' };
     expect(whyNoDecision({ ...both, roles: [...both.roles] }, invoice())).toBe(
       'You uploaded this invoice, so another approver must decide on it.',
     );

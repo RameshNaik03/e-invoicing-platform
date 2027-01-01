@@ -9,6 +9,14 @@ import { Person } from '../components/Person';
 import { date, dateTime, money, text } from '../format';
 import { isDecided, whyNoDecision } from '../rules';
 import type { AuditEvent, DemoInfo, Invoice, Me } from '../types';
+import type { InvoiceFormat } from '../types';
+
+const FORMAT_LABELS: Record<InvoiceFormat, string> = {
+  XRECHNUNG: 'XRechnung',
+  ZUGFERD: 'ZUGFeRD',
+  OTHER: 'Other',
+  UNKNOWN: 'Unknown',
+};
 
 /** One step of the history in plain words. The audit log itself keeps its exact text; admins see that one. */
 function inPlainWords(event: AuditEvent, invoice: Invoice): string {
@@ -132,6 +140,7 @@ export function InvoiceDetailPage({ me, id, aiEnabled, demo = null }: Props) {
         <Fact name="Without VAT">{money(invoice.netTotal, invoice.currency)}</Fact>
         <Fact name="VAT">{money(invoice.vatTotal, invoice.currency)}</Fact>
         <Fact name="Buyer">{text(invoice.buyerName)}</Fact>
+        <Fact name="Format">{FORMAT_LABELS[invoice.invoiceFormat]}</Fact>
         <Fact name="Original file">
           <a href={api.invoiceFileUrl(invoice.id)} target="_blank" rel="noopener noreferrer">
             {invoice.source === 'XML' ? 'Download the XML' : 'Open the PDF'}

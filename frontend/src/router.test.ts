@@ -3,10 +3,15 @@ import { parseRoute } from './router';
 
 describe('parseRoute', () => {
   it('reads the pages from the URL hash', () => {
-    expect(parseRoute('')).toEqual({ page: 'invoices' });
+    expect(parseRoute('')).toEqual({ page: 'dashboard' });
+    expect(parseRoute('#/dashboard')).toEqual({ page: 'dashboard' });
     expect(parseRoute('#/invoices')).toEqual({ page: 'invoices' });
     expect(parseRoute('#/upload')).toEqual({ page: 'upload' });
-    expect(parseRoute('#/admin')).toEqual({ page: 'admin' });
+    expect(parseRoute('#/waiting')).toEqual({ page: 'waiting' });
+    expect(parseRoute('#/problems')).toEqual({ page: 'problems' });
+    expect(parseRoute('#/audit')).toEqual({ page: 'audit' });
+    expect(parseRoute('#/users')).toEqual({ page: 'users' });
+    expect(parseRoute('#/admin')).toEqual({ page: 'users' });
     expect(parseRoute('#/invoices/11111111-2222-3333-4444-555555555555')).toEqual({
       page: 'invoice',
       id: '11111111-2222-3333-4444-555555555555',
