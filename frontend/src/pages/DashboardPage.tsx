@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../api';
 import { day, dateTime, money, text } from '../format';
 import { links } from '../router';
@@ -227,8 +227,9 @@ function periodChange(current: number, previous: number): string {
 }
 
 function StatusChart({ days }: { days: DashboardDailyTotals[] }) {
-  const width = 900;
-  const height = 250;
+  const wrap = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(900);
+  const height = 260;
   const left = 48;
   const right = 12;
   const top = 12;
@@ -242,8 +243,18 @@ function StatusChart({ days }: { days: DashboardDailyTotals[] }) {
   const y = (value: number) => top + graphHeight - (value / maxTotal) * graphHeight;
   const labels = new Set([0, Math.floor((days.length - 1) / 2), days.length - 1]);
 
+  // Drawn at the width it really has, so the labels are as readable on a phone as on a big screen.
+  useEffect(() => {
+    if (!wrap.current || typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.max(240, Math.round(entry.contentRect.width))));
+    observer.observe(wrap.current);
+    return () => observer.disconnect();
+  }, []);
+
   return (
-    <div className="chart-wrap">
+    <div className="chart-wrap" ref={wrap}>
       <svg className="dashboard-chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-labelledby="chart-title chart-description">
         <title id="chart-title">Invoices uploaded per day, stacked by current status</title>
         <desc id="chart-description">
@@ -276,7 +287,7 @@ function StatusChart({ days }: { days: DashboardDailyTotals[] }) {
                 return rect;
               })}
               {labels.has(index) && (
-                <text x={left + index * step + step / 2} y={height - 12} textAnchor="middle" className="chart-axis-label">
+                <text x={Math.min(left + index * step + step / 2, width - 36)} y={height - 12} textAnchor="middle" className="chart-axis-label">
                   {day(`${item.date}T12:00:00+01:00`)}
                 </text>
               )}

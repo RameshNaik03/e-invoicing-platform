@@ -55,6 +55,7 @@ describe('InvoiceListPage', () => {
     expect(cells[2][2]).toContain('Rejectedben: Wrong VAT amount');
     expect(cells[3][2]).toContain('Approvedben, 25.12.2026');
     expect(screen.getByRole('link', { name: 'A' }).getAttribute('href')).toBe('#/invoices/a');
+    expect(rows()[0][0]).toContain('A · Format: ');
   });
 
   it.each([

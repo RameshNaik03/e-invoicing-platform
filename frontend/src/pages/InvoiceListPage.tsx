@@ -113,7 +113,8 @@ function InvoiceRow({ invoice }: { invoice: Invoice }) {
           {/* The link covers the whole row, see styles.css. */}
           <a className="row-link" href={links.invoice(invoice.id)}>
             {invoice.number ?? '(no number)'}
-          </a>
+          </a>{' '}
+          <span className="hint" aria-hidden="true">·</span>{' '}
           <span className="hint">Format: {FORMAT_LABELS[invoice.invoiceFormat]}</span>
         </div>
         <div className="total">{money(invoice.grossTotal, invoice.currency)}</div>

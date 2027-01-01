@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../api';
@@ -8,6 +8,7 @@ import { DashboardPage } from './DashboardPage';
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe('DashboardPage', () => {
@@ -40,6 +41,24 @@ describe('DashboardPage', () => {
     expect(screen.getByRole('table').textContent).toContain('Waiting for approval');
     expect(screen.getByRole('table').textContent).toContain('31.12.2026');
     expect(screen.getByRole('link', { name: 'Upload invoice' })).toBeTruthy();
+  });
+
+  it('draws the chart at the width of the screen, so its labels stay readable', async () => {
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(private readonly report: (entries: { contentRect: { width: number } }[]) => void) {}
+      observe() {
+        this.report([{ contentRect: { width: 335 } }]);
+      }
+      disconnect() {}
+    });
+    vi.spyOn(api, 'dashboard').mockResolvedValue(dashboard({
+      invoiceCount: 1,
+      invoicesPerDay: [{ date: '2026-12-31', byStatus: [{ status: 'APPROVED', count: 1 }] }],
+    }));
+    render(<DashboardPage me={uploader} />);
+
+    const chart = await screen.findByRole('img', { name: /Invoices uploaded per day/ });
+    await waitFor(() => expect(chart.getAttribute('viewBox')).toBe('0 0 335 260'));
   });
 
   it('loads another supported period when selected', async () => {
