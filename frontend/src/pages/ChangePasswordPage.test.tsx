@@ -5,7 +5,7 @@ import { api, ApiError } from '../api';
 import type { Me } from '../types';
 import { ChangePasswordPage } from './ChangePasswordPage';
 
-const ANNA: Me = { username: 'anna', roles: ['UPLOADER'] };
+const ANNA: Me = { username: 'anna', roles: ['UPLOADER'], companyName: 'Example Company' };
 
 afterEach(() => {
   cleanup();

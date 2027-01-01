@@ -2,6 +2,7 @@ package dev.rameshnaik.einvoice.persistence;
 
 import dev.rameshnaik.einvoice.domain.Finding;
 import dev.rameshnaik.einvoice.domain.FindingReport;
+import dev.rameshnaik.einvoice.domain.InvoiceFormat;
 import dev.rameshnaik.einvoice.domain.InvoiceSource;
 import dev.rameshnaik.einvoice.domain.InvoiceStatus;
 import java.math.BigDecimal;
@@ -19,11 +20,11 @@ public record StoredInvoice(UUID id, String number, String sellerName, String bu
                             LocalDate dueDate, String currency, BigDecimal netTotal, BigDecimal vatTotal,
                             BigDecimal grossTotal, InvoiceStatus status, Instant uploadedAt,
                             List<Finding> findings, int problemCount, String uploadedBy, String decidedBy, Instant decidedAt,
-                            String decisionComment, InvoiceSource source) {
+                            String decisionComment, InvoiceSource source, InvoiceFormat invoiceFormat) {
 
     StoredInvoice with(FindingReport report) {
         return new StoredInvoice(id, number, sellerName, buyerName, issueDate, dueDate, currency, netTotal, vatTotal,
                 grossTotal, status, uploadedAt, report.listed(), report.total(), uploadedBy, decidedBy, decidedAt,
-                decisionComment, source);
+                decisionComment, source, invoiceFormat);
     }
 }

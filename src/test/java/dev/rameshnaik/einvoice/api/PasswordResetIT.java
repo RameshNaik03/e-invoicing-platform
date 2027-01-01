@@ -138,6 +138,7 @@ class PasswordResetIT {
 
         assertEquals(200, answer.statusCode(), answer.body());
         assertFalse(answer.body().contains(NEW_PASSWORD));
+        assertTrue(answer.body().contains("\"companyName\":\"Default Company\""), answer.body());
         assertEquals(200, me(here), "stays logged in");
         assertNotEquals(oldSession, cookie(cookies, "JSESSIONID"));
         assertEquals(401, me(elsewhere));

@@ -269,7 +269,7 @@ The log says whether it worked. The new admin then creates the other users of th
 
 ## Forgotten passwords
 
-Whoever still knows their password changes it with "Change password" at the top of every page.
+Whoever still knows their password changes it with "Change password" in the menu.
 
 An admin gives a user of the same company a new password on the Admin page. The old one stops working at once, the
 user's open sessions end, and the audit log records it. Nobody can read the old password: only its hash is stored.

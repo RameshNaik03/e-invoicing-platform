@@ -1,20 +1,18 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../api';
-import { dateTime, text } from '../format';
-import { links } from '../router';
-import { ALL_ROLES, type AuditEvent, type Me, type Role, type UserSummary } from '../types';
+import { dateTime } from '../format';
+import { ALL_ROLES, type Me, type Role, type UserSummary } from '../types';
 
 export function AdminPage({ me }: { me: Me }) {
   const [users, setUsers] = useState<UserSummary[]>([]);
-  const [events, setEvents] = useState<AuditEvent[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [resetting, setResetting] = useState<string | null>(null);
 
   const load = useCallback(() => {
-    Promise.all([api.users(), api.auditEvents()]).then(
-      ([loadedUsers, loadedEvents]) => {
+    api.users().then(
+      (loadedUsers) => {
         setUsers(loadedUsers);
-        setEvents(loadedEvents);
+        setError(null);
       },
       (e) => setError(e instanceof ApiError ? e.message : 'Could not load the admin data.'),
     );
@@ -36,7 +34,13 @@ export function AdminPage({ me }: { me: Me }) {
 
   return (
     <>
-      <h1>Admin</h1>
+      <div className="page-head">
+        <div>
+          <p className="eyebrow">Administration</p>
+          <h1>Users</h1>
+          <p className="sub">Manage access for people in your company.</p>
+        </div>
+      </div>
       {error && (
         <p className="error" role="alert">
           {error}
@@ -44,7 +48,6 @@ export function AdminPage({ me }: { me: Me }) {
       )}
 
       <section className="panel" aria-label="Users">
-        <h2>Users</h2>
         <table className="stack" role="table">
           <thead role="rowgroup">
             <tr role="row">
@@ -86,38 +89,6 @@ export function AdminPage({ me }: { me: Me }) {
         <CreateUserForm onCreated={load} />
       </section>
 
-      <section className="panel" aria-label="Audit log">
-        <h2>Audit log</h2>
-        <p className="hint">The newest 100 events. Nothing here can be changed or deleted.</p>
-        <table className="stack" role="table">
-          <thead role="rowgroup">
-            <tr role="row">
-              <th role="columnheader">When</th>
-              <th role="columnheader">Who</th>
-              <th role="columnheader">What</th>
-              <th role="columnheader">Details</th>
-            </tr>
-          </thead>
-          <tbody role="rowgroup">
-            {events.map((event) => (
-              <tr role="row" key={event.id}>
-                <td role="cell" data-label="When">{dateTime(event.occurredAt, { seconds: true })}</td>
-                <td role="cell" data-label="Who">{event.actor}</td>
-                <td role="cell" data-label="What">{event.action}</td>
-                <td role="cell" data-label="Details">
-                  {text(event.details)}
-                  {event.invoiceId && (
-                    <>
-                      {' '}
-                      <a href={links.invoice(event.invoiceId)}>Open</a>
-                    </>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
     </>
   );
 }

@@ -56,8 +56,8 @@ class DemoStartIT {
 
     private static void insertInvoice(JdbcTemplate jdbc, String uploader) {
         String id = UUID.randomUUID().toString();
-        jdbc.update("INSERT INTO invoice (id, status, file_sha256, original_file, uploaded_at, uploaded_by, company_id) "
-                + "VALUES (?::uuid, 'READY_FOR_APPROVAL', ?, ''::bytea, now(), ?, ?)", id, id, uploader,
-                CompanyRepository.DEFAULT_COMPANY);
+        jdbc.update("INSERT INTO invoice (id, invoice_format, status, file_sha256, original_file, uploaded_at, "
+                + "uploaded_by, company_id) VALUES (?::uuid, 'UNKNOWN', 'READY_FOR_APPROVAL', ?, ''::bytea, now(), "
+                + "?, ?)", id, id, uploader, CompanyRepository.DEFAULT_COMPANY);
     }
 }

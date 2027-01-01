@@ -280,7 +280,7 @@ class CompanyIsolationIT {
         known.addAll(Set.of(
                 // Lists and new records: tested above.
                 "GET /api/invoices", "POST /api/invoices", "POST /api/drafts", "GET /api/users", "POST /api/users",
-                "GET /api/audit-events",
+                "GET /api/audit-events", "GET /api/dashboard",
                 // Only on a demo server, where every visitor shares the data on purpose.
                 "POST /api/demo/invoices",
                 // No company data.

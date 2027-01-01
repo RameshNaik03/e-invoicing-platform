@@ -38,7 +38,7 @@ describe('InvoiceListPage', () => {
     vi.spyOn(api, 'invoices').mockResolvedValue(INVOICES);
     render(<InvoiceListPage />);
 
-    expect(await screen.findByText('2 are waiting for a decision')).toBeTruthy();
+    expect(await screen.findByText('The newest 100 invoices from your company.')).toBeTruthy();
     expect(screen.getAllByRole('columnheader').map((header) => header.textContent)).toEqual([
       'Invoice',
       'The app checked',

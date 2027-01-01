@@ -1,4 +1,4 @@
-import type { DemoInfo, Draft, Finding, Invoice, InvoiceData, Me } from './types';
+import type { DashboardData, DemoInfo, Draft, Finding, Invoice, InvoiceData, Me } from './types';
 
 /** What the fake AI in the backend tests "reads" from the plain sample PDF. */
 export function invoiceData(overrides: Partial<InvoiceData> = {}): InvoiceData {
@@ -68,12 +68,41 @@ export function invoice(overrides: Partial<Invoice> = {}): Invoice {
     decidedAt: null,
     decisionComment: null,
     source: 'XML',
+    invoiceFormat: 'XRECHNUNG',
     ...overrides,
   };
 }
 
-export const approver: Me = { username: 'ben', roles: ['APPROVER'] };
-export const uploader: Me = { username: 'anna', roles: ['UPLOADER'] };
+export const approver: Me = { username: 'ben', roles: ['APPROVER'], companyName: 'Example Company' };
+export const uploader: Me = { username: 'anna', roles: ['UPLOADER'], companyName: 'Example Company' };
+
+export function dashboard(overrides: Partial<DashboardData> = {}): DashboardData {
+  return {
+    companyName: 'Example Company',
+    days: 7,
+    invoiceCount: 0,
+    previousInvoiceCount: 0,
+    totalsByStatus: [
+      { status: 'READY_FOR_APPROVAL', count: 0 },
+      { status: 'NEEDS_REVIEW', count: 0 },
+      { status: 'APPROVED', count: 0 },
+      { status: 'REJECTED', count: 0 },
+    ],
+    previousTotalsByStatus: [
+      { status: 'READY_FOR_APPROVAL', count: 0 },
+      { status: 'NEEDS_REVIEW', count: 0 },
+      { status: 'APPROVED', count: 0 },
+      { status: 'REJECTED', count: 0 },
+    ],
+    invoicesPerDay: [],
+    invoicesWithProblems: 0,
+    invoicesWithoutProblems: 0,
+    waitingForApproval: 0,
+    recentInvoices: [],
+    recentActivity: [],
+    ...overrides,
+  };
+}
 
 /** A finding as the server sends it. Without amounts, like most of them. */
 export function finding(code: string, overrides: Partial<Finding> = {}): Finding {

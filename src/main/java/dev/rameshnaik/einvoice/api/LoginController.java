@@ -2,6 +2,8 @@ package dev.rameshnaik.einvoice.api;
 
 import dev.rameshnaik.einvoice.api.AccountController.Me;
 import dev.rameshnaik.einvoice.domain.Actor;
+import dev.rameshnaik.einvoice.persistence.CompanyRepository;
+import dev.rameshnaik.einvoice.security.CompanyUser;
 import dev.rameshnaik.einvoice.security.CurrentActor;
 import dev.rameshnaik.einvoice.security.LoginThrottledException;
 import dev.rameshnaik.einvoice.service.DemoMode;
@@ -39,14 +41,16 @@ public class LoginController {
     private final SecurityContextRepository securityContextRepository;
     private final UserService users;
     private final DemoMode demoMode;
+    private final CompanyRepository companies;
 
     public LoginController(AuthenticationManager authenticationManager,
                            SecurityContextRepository securityContextRepository, UserService users,
-                           DemoMode demoMode) {
+                           DemoMode demoMode, CompanyRepository companies) {
         this.authenticationManager = authenticationManager;
         this.securityContextRepository = securityContextRepository;
         this.users = users;
         this.demoMode = demoMode;
+        this.companies = companies;
     }
 
     /** Makes sure the XSRF-TOKEN cookie is set before the first changing request, such as the login itself. */
@@ -70,7 +74,7 @@ public class LoginController {
                     .body(Map.of("message", "Wrong username or password."));
         }
         startSession(authentication, request, response);
-        return ResponseEntity.ok(Me.of(authentication));
+        return ResponseEntity.ok(me(authentication));
     }
 
     /**
@@ -94,7 +98,12 @@ public class LoginController {
         if (request.getSession(false) != null) { // Scripts with HTTP Basic never get a session.
             startSession(authentication, request, response);
         }
-        return ResponseEntity.ok(Me.of(authentication));
+        return ResponseEntity.ok(me(authentication));
+    }
+
+    private Me me(Authentication authentication) {
+        CompanyUser user = (CompanyUser) authentication.getPrincipal();
+        return Me.of(authentication, companies.name(user.getActor().companyId()));
     }
 
     private Authentication check(String username, String password) {

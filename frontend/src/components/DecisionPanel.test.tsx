@@ -12,7 +12,11 @@ afterEach(() => {
 
 describe('DecisionPanel', () => {
   it('shows the four-eyes rule instead of buttons on your own upload', () => {
-    const both = { username: 'anna', roles: ['UPLOADER' as const, 'APPROVER' as const] };
+    const both = {
+      username: 'anna',
+      roles: ['UPLOADER' as const, 'APPROVER' as const],
+      companyName: 'Example Company',
+    };
     render(<DecisionPanel me={both} invoice={invoice()} onDecided={() => {}} />);
 
     expect(screen.getByText('You uploaded this invoice, so another approver must decide on it.')).toBeTruthy();

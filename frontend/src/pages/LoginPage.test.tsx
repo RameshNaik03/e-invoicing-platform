@@ -20,7 +20,11 @@ afterEach(() => {
 
 describe('LoginPage', () => {
   it('fills in a demo login with one click', async () => {
-    const login = vi.spyOn(api, 'login').mockResolvedValue({ username: 'demo-uploader', roles: ['UPLOADER'] });
+    const login = vi.spyOn(api, 'login').mockResolvedValue({
+      username: 'demo-uploader',
+      roles: ['UPLOADER'],
+      companyName: 'Example Company',
+    });
     vi.spyOn(api, 'csrf').mockResolvedValue({ headerName: 'X-XSRF-TOKEN' });
     render(<LoginPage onLoggedIn={() => undefined} demo={DEMO} />);
 
