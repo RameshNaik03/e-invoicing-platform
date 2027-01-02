@@ -17,18 +17,13 @@ export function AuditHistoryPage() {
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <p className="eyebrow">Administration</p>
-          <h1>Audit history</h1>
-          <p className="sub">Recent events for your company. This history cannot be changed or deleted.</p>
-        </div>
-      </div>
+      <h1>Audit history</h1>
+      <p>Recent events for your company. This history cannot be changed or deleted.</p>
       {error && <p className="error" role="alert">{error}</p>}
       {!events && !error && <p>Loading audit history…</p>}
       {events && events.length === 0 && <p>No audit events yet.</p>}
       {events && events.length > 0 && (
-        <section className="panel" aria-label="Audit history">
+        <section aria-label="Audit history">
           <p className="hint">The newest 100 events.</p>
           <table className="stack" role="table">
             <thead role="rowgroup">
@@ -46,13 +41,10 @@ export function AuditHistoryPage() {
                   <td role="cell" data-label="Who">{event.actor}</td>
                   <td role="cell" data-label="What">{event.action}</td>
                   <td role="cell" data-label="Details">
-                    {text(event.details)}
-                    {event.invoiceId && (
-                      <>
-                        {' '}
-                        <a href={links.invoice(event.invoiceId)}>Open invoice</a>
-                      </>
-                    )}
+                    <div>
+                      {text(event.details)}{' '}
+                      {event.invoiceId && <a href={links.invoice(event.invoiceId)}>Open invoice</a>}
+                    </div>
                   </td>
                 </tr>
               ))}

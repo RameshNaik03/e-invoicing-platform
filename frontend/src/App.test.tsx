@@ -1,8 +1,8 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
-import { dashboard, jsonResponse } from './testData';
+import { approver, dashboard, invoice, jsonResponse } from './testData';
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -29,7 +29,7 @@ afterEach(() => {
 });
 
 describe('App', () => {
-  it('shows the login page when nobody is logged in', async () => {
+  it('shows the landing page with the login when nobody is logged in', async () => {
     server({ status: 401, body: { message: 'Please log in.' } });
     render(<App />);
     expect(await screen.findByRole('button', { name: 'Log in' })).toBeTruthy();
@@ -40,12 +40,13 @@ describe('App', () => {
     render(<App />);
 
     const nav = await screen.findByRole('navigation', { name: 'Main' });
-    expect(nav.textContent).toContain('Dashboard');
+    expect(nav.textContent).toContain('Overview');
     expect(nav.textContent).toContain('Invoices');
-    expect(nav.textContent).toContain('Upload');
+    expect(nav.textContent).toContain('Add an invoice');
     expect(nav.textContent).toContain('Problems');
-    expect(nav.textContent).not.toContain('Waiting for approval');
+    expect(nav.textContent).not.toContain('Waiting');
     expect(nav.textContent).not.toContain('Users');
+    expect(nav.textContent).not.toContain('Audit history');
   });
 
   it('offers to change the password, but not to the demo users', async () => {
@@ -64,7 +65,7 @@ describe('App', () => {
 
     answers('demo-uploader');
     render(<App />);
-    await screen.findAllByText('demo-uploader');
+    await screen.findByText('demo-uploader, Example Company');
     expect(screen.queryByRole('link', { name: 'Change password' })).toBeNull();
   });
 
@@ -97,8 +98,8 @@ describe('App', () => {
     await userEvent.type(screen.getByLabelText('Password'), 'ben-long-password');
     await userEvent.click(screen.getByRole('button', { name: 'Log in' }));
 
-    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeTruthy();
-    expect(screen.getByText('No invoices yet')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'No invoices wait for your decision' })).toBeTruthy();
+    expect(screen.getByText('New invoices appear here after an uploader adds them.')).toBeTruthy();
   });
 
   it('opens the invoices after login when the address is a page the user may not open', async () => {
@@ -116,7 +117,7 @@ describe('App', () => {
     await userEvent.type(screen.getByLabelText('Password'), 'anna-long-password');
     await userEvent.click(screen.getByRole('button', { name: 'Log in' }));
 
-    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'No invoices wait for an approver' })).toBeTruthy();
     expect(window.location.hash).toBe('#/dashboard');
   });
 
@@ -132,20 +133,71 @@ describe('App', () => {
         return jsonResponse(200, { username: 'ben', roles: ['APPROVER'], companyName: 'Example Company' });
       }
       if (path.startsWith('/api/dashboard')) {
-        return jsonResponse(200, dashboard({ waitingForApproval: 27 }));
+        return jsonResponse(200, dashboard({ waitingForApproval: 30, waitingForYou: 27 }));
       }
       return jsonResponse(200, []);
     });
     render(<App />);
 
-    const waiting = await screen.findByRole('link', { name: /Waiting for approval/ });
+    const waiting = await screen.findByRole('link', { name: /^Waiting/ });
     expect(waiting.textContent).toContain('27');
-    expect(screen.queryByRole('link', { name: 'Upload' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Add an invoice' })).toBeNull();
 
     const menu = screen.getByRole('button', { name: 'Menu' });
     await userEvent.click(menu);
     expect(menu.getAttribute('aria-expanded')).toBe('true');
-    await userEvent.click(screen.getByRole('button', { name: 'Close navigation menu' }));
+    await userEvent.keyboard('{Escape}');
     expect(menu.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  describe('the waiting number', () => {
+    const ID = '11111111-2222-3333-4444-555555555555';
+    const count = async () => (await screen.findByRole('link', { name: /^Waiting/ })).textContent;
+
+    it('falls right after a decision, without leaving the page', async () => {
+      let decided = false;
+      fetchMock.mockImplementation(async (input, init) => {
+        const path = String(input);
+        if (path === '/api/me') return jsonResponse(200, approver);
+        if (path.startsWith('/api/dashboard')) return jsonResponse(200, dashboard({ waitingForYou: decided ? 4 : 5 }));
+        if (path.endsWith('/approve') && init?.method === 'POST') decided = true;
+        if (path.startsWith(`/api/invoices/${ID}`) && !path.endsWith('/history')) {
+          return jsonResponse(200, invoice(decided ? { status: 'APPROVED', decidedBy: 'ben' } : {}));
+        }
+        return jsonResponse(200, []);
+      });
+      window.location.hash = `#/invoices/${ID}`;
+      render(<App />);
+
+      await userEvent.click(await screen.findByRole('radio', { name: 'Approve' }));
+      await waitFor(async () => expect(await count()).toBe('Waiting5'));
+      await userEvent.click(screen.getByRole('button', { name: 'Approve invoice' }));
+
+      await waitFor(async () => expect(await count()).toBe('Waiting4'));
+      expect(window.location.hash).toBe(`#/invoices/${ID}`);
+    });
+
+    it('ignores an older answer that arrives late', async () => {
+      const answers: ((response: Response) => void)[] = [];
+      fetchMock.mockImplementation(async (input) => {
+        const path = String(input);
+        if (path === '/api/me') return jsonResponse(200, approver);
+        if (path.startsWith('/api/dashboard')) return new Promise<Response>((resolve) => answers.push(resolve));
+        return jsonResponse(200, []);
+      });
+      window.location.hash = '#/problems';
+      render(<App />);
+      await screen.findByRole('heading', { name: 'Problems' });
+      window.location.hash = '#/invoices';
+      await screen.findByRole('heading', { name: 'Invoices' });
+      expect(answers.length).toBeGreaterThan(1);
+
+      answers.pop()!(jsonResponse(200, dashboard({ waitingForYou: 4 })));
+      await waitFor(async () => expect(await count()).toBe('Waiting4'));
+      answers.forEach((answer) => answer(jsonResponse(200, dashboard({ waitingForYou: 5 }))));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      expect(await count()).toBe('Waiting4');
+    });
   });
 });

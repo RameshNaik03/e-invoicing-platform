@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.rameshnaik.einvoice.Samples;
+import dev.rameshnaik.einvoice.domain.Actor;
+import dev.rameshnaik.einvoice.domain.InvoiceView;
 import dev.rameshnaik.einvoice.persistence.InvoiceRepository;
 import dev.rameshnaik.einvoice.persistence.StoredInvoice;
 import java.lang.reflect.Proxy;
@@ -32,6 +34,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
         "spring.datasource.hikari.schema=integration_test",
         "spring.flyway.default-schema=integration_test"})
 class InvoiceApiIT {
+
+    private static final Actor READER = new Actor(ApiClient.UPLOADER, DEFAULT_COMPANY);
 
     @Value("${local.server.port}")
     private int port;
@@ -95,7 +99,7 @@ class InvoiceApiIT {
         upload("same-number.xml");
         assertEquals(2, queriesForTheList(4));
 
-        List<StoredInvoice> latest = new InvoiceRepository(jdbc).findLatest(DEFAULT_COMPANY);
+        List<StoredInvoice> latest = new InvoiceRepository(jdbc).findPage(READER, InvoiceView.ALL, null);
         assertEquals(List.of("DUP-01", "", "BR-02 BR-DE-15 BR-CO-25", "BR-CO-17"), latest.stream()
                 .map(invoice -> String.join(" ", invoice.findings().stream().map(finding -> finding.code()).toList())).toList(),
                 "every invoice has its own findings, in order");
@@ -117,7 +121,7 @@ class InvoiceApiIT {
                         });
             }
         };
-        assertEquals(invoices, new InvoiceRepository(new JdbcTemplate(counting)).findLatest(DEFAULT_COMPANY).size());
+        assertEquals(invoices, new InvoiceRepository(new JdbcTemplate(counting)).findPage(READER, InvoiceView.ALL, null).size());
         return statements.get();
     }
 

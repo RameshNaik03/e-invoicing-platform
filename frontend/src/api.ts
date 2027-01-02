@@ -6,6 +6,7 @@ import type {
   Explanation,
   Invoice,
   InvoiceData,
+  InvoiceView,
   Me,
   Role,
   SampleKind,
@@ -102,7 +103,9 @@ export const api = {
   changePassword: (currentPassword: string, newPassword: string) =>
     request<Me>('POST', '/api/me/password', { currentPassword, newPassword }),
 
-  invoices: () => request<Invoice[]>('GET', '/api/invoices'),
+  /** The newest 100 of this view, or the next 100 after the invoice with the id `after`. */
+  invoices: (view: InvoiceView = 'ALL', after?: string) =>
+    request<Invoice[]>('GET', `/api/invoices?view=${view}${after ? `&after=${encodeURIComponent(after)}` : ''}`),
   dashboard: (days: 7 | 30 | 90 = 7) => request<DashboardData>('GET', `/api/dashboard?days=${days}`),
   invoice: (id: string) => request<Invoice>('GET', `/api/invoices/${encodeURIComponent(id)}`),
   history: (id: string) => request<AuditEvent[]>('GET', `/api/invoices/${encodeURIComponent(id)}/history`),

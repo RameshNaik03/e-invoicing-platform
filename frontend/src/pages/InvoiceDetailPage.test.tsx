@@ -46,15 +46,28 @@ describe('InvoiceDetailPage', () => {
   });
 
   it.each([
-    ['an approver who can decide', approver, invoice(), 'You decide'],
-    ['the uploader', uploader, invoice(), 'A person decides'],
-    ['anyone after the decision', approver, invoice({ status: 'APPROVED', decidedBy: 'ben' }), 'A person decided'],
+    ['an approver who can decide', approver, invoice(), 'Your decision'],
+    ['the uploader', uploader, invoice(), 'Decision'],
+    ['anyone after the decision', approver, invoice({ status: 'APPROVED', decidedBy: 'ben' }), 'Decision'],
   ])('tells %s whose turn it is', async (_who, me, shown, heading) => {
     vi.spyOn(api, 'invoice').mockResolvedValue(shown);
     vi.spyOn(api, 'history').mockResolvedValue([]);
     render(<InvoiceDetailPage me={me} id={ID} aiEnabled={false} />);
 
     expect(await screen.findByRole('heading', { name: heading })).toBeTruthy();
+  });
+
+  it('explains the problem in one sentence with the numbers', async () => {
+    const message = 'VAT at 19% should be 87.78, but the invoice says 69.30.';
+    vi.spyOn(api, 'invoice').mockResolvedValue(
+      invoice({ status: 'NEEDS_REVIEW', findings: [finding('BR-CO-17', { message, actual: 69.3, expected: 87.78 })] }),
+    );
+    vi.spyOn(api, 'history').mockResolvedValue([]);
+    render(<InvoiceDetailPage me={approver} id={ID} aiEnabled={false} demo={DEMO} />);
+
+    expect(
+      await screen.findByText('VAT at 19% is 69,30 € on the invoice, but it should be 87,78 €.'),
+    ).toBeTruthy();
   });
 
   const NEXT_STEP = 'Next step: log out and log in as demo-approver to decide';

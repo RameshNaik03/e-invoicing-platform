@@ -3,6 +3,8 @@ package dev.rameshnaik.einvoice.api;
 import dev.rameshnaik.einvoice.domain.Actor;
 import dev.rameshnaik.einvoice.domain.ApprovalPolicy.Decision;
 import dev.rameshnaik.einvoice.domain.AuditEvent;
+import dev.rameshnaik.einvoice.domain.InvoiceView;
+import dev.rameshnaik.einvoice.domain.Role;
 import dev.rameshnaik.einvoice.persistence.StoredInvoice;
 import dev.rameshnaik.einvoice.security.CurrentActor;
 import dev.rameshnaik.einvoice.service.InvoiceService;
@@ -14,6 +16,7 @@ import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -50,8 +53,10 @@ public class InvoiceController {
     }
 
     @GetMapping
-    public List<StoredInvoice> latest(@CurrentActor Actor user) {
-        return service.latest(user);
+    public List<StoredInvoice> list(@RequestParam(name = "view", defaultValue = "ALL") InvoiceView view,
+                                    @RequestParam(name = "after", required = false) UUID after,
+                                    @CurrentActor Actor user, Authentication authentication) {
+        return service.list(user, view, after, DashboardController.has(authentication, Role.APPROVER));
     }
 
     @GetMapping("/{id}")

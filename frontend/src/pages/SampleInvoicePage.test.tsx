@@ -62,7 +62,7 @@ describe('SampleInvoicePage', () => {
     renderApp(DEMO);
     expect(await screen.findByRole('heading', { name: 'Create a sample invoice' })).toBeTruthy();
     expect(screen.queryByLabelText('File')).toBeNull();
-    expect(screen.getByRole('navigation', { name: 'Main' }).textContent).toContain('Upload samples');
+    expect(screen.getByRole('navigation', { name: 'Main' }).textContent).toContain('Add a sample');
   });
 
   it('is not shown on a normal server', async () => {

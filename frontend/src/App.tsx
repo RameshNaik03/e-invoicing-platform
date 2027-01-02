@@ -1,13 +1,13 @@
-import { type ReactNode, useCallback, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError, onUnauthorized } from './api';
 import { AdminPage } from './pages/AdminPage';
 import { AuditHistoryPage } from './pages/AuditHistoryPage';
 import { ChangePasswordPage } from './pages/ChangePasswordPage';
-import { DashboardPage } from './pages/DashboardPage';
 import { DraftPage } from './pages/DraftPage';
 import { InvoiceDetailPage } from './pages/InvoiceDetailPage';
 import { InvoiceListPage } from './pages/InvoiceListPage';
-import { LoginPage } from './pages/LoginPage';
+import { LandingPage } from './pages/LandingPage';
+import { OverviewPage } from './pages/OverviewPage';
 import { SampleInvoicePage } from './pages/SampleInvoicePage';
 import { UploadPage } from './pages/UploadPage';
 import { links, navigate, type Route, useRoute } from './router';
@@ -18,7 +18,11 @@ export function App() {
   const [aiEnabled, setAiEnabled] = useState(false);
   const [demo, setDemo] = useState<DemoInfo | null | undefined>(undefined);
   const [waitingCount, setWaitingCount] = useState<number | null>(null);
-  const [dashboardCountError, setDashboardCountError] = useState<string | null>(null);
+  const [countError, setCountError] = useState<string | null>(null);
+  const main = useRef<HTMLElement>(null);
+  const shownRoute = useRef<Route | null>(null);
+  /** Only the newest answer may set the waiting number: an older one may have been counted before a decision. */
+  const countRequest = useRef(0);
   const [menuOpen, setMenuOpen] = useState(false);
   const route = useRoute();
 
@@ -40,8 +44,26 @@ export function App() {
   }, [me]);
 
   const dashboardLoaded = useCallback((data: DashboardData) => {
-    setWaitingCount(data.waitingForApproval);
-    setDashboardCountError(null);
+    countRequest.current++;
+    setWaitingCount(data.waitingForYou);
+    setCountError(null);
+  }, []);
+
+  const refreshCount = useCallback(() => {
+    const request = ++countRequest.current;
+    api.dashboard(30).then(
+      (data) => {
+        if (request === countRequest.current) {
+          setWaitingCount(data.waitingForYou);
+          setCountError(null);
+        }
+      },
+      (failure) => {
+        if (request === countRequest.current) {
+          setCountError(failure instanceof ApiError ? failure.message : 'Could not load the number of waiting invoices.');
+        }
+      },
+    );
   }, []);
 
   useEffect(() => {
@@ -55,32 +77,25 @@ export function App() {
 
   useEffect(() => {
     if (!me) {
+      countRequest.current++;
       setWaitingCount(null);
-      setDashboardCountError(null);
+      setCountError(null);
       return;
     }
-    if (route.page === 'dashboard') {
-      return;
+    // The overview loads the same data for itself, and only approvers see the number.
+    if (route.page !== 'dashboard' && me.roles.includes('APPROVER')) {
+      refreshCount();
     }
-    let active = true;
-    setDashboardCountError(null);
-    api.dashboard(7).then(
-      dashboardLoaded,
-      (failure) => {
-        if (active) {
-          setDashboardCountError(
-            failure instanceof ApiError ? failure.message : 'Could not load the waiting-for-approval count.',
-          );
-        }
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [me, route, dashboardLoaded]);
+  }, [me, route, refreshCount]);
 
+  // A new page starts at its top, for the eyes and for the keyboard.
   useEffect(() => {
     setMenuOpen(false);
+    if (shownRoute.current !== null && shownRoute.current !== route) {
+      document.documentElement.scrollTop = 0;
+      main.current?.focus({ preventScroll: true });
+    }
+    shownRoute.current = route;
   }, [route]);
 
   function loggedIn(user: Me) {
@@ -98,7 +113,7 @@ export function App() {
     return (
       <>
         {demo && <DemoBanner />}
-        <LoginPage onLoggedIn={loggedIn} demo={demo} />
+        <LandingPage onLoggedIn={loggedIn} demo={demo} />
       </>
     );
   }
@@ -115,113 +130,72 @@ export function App() {
   const has = (role: Role) => me.roles.includes(role);
   // The demo users share one published password, which the server never changes.
   const ownPassword = !Object.keys(demo?.users ?? {}).includes(me.username);
+  const on = (...pages: Route['page'][]) => pages.includes(route.page);
   return (
-    <div className="app-shell">
-      <aside id="sidebar" className={`sidebar${menuOpen ? ' sidebar-open' : ''}`}>
-        <a className="sidebar-brand" href={links.dashboard}>E-invoicing platform</a>
-        <div className="sidebar-company">
-          <span>Company</span>
-          <strong>{me.companyName}</strong>
-        </div>
-        <nav id="sidebar-navigation" aria-label="Main">
-          <NavLink href={links.dashboard} current={route.page === 'dashboard'} onClick={() => setMenuOpen(false)}>
-            Dashboard
-          </NavLink>
-          <NavLink
-            href={links.invoices}
-            current={route.page === 'invoices' || route.page === 'invoice'}
-            onClick={() => setMenuOpen(false)}
-          >
-            Invoices
-          </NavLink>
-          {has('UPLOADER') && (
-            <NavLink
-              href={links.upload}
-              current={route.page === 'upload' || route.page === 'draft'}
-              onClick={() => setMenuOpen(false)}
-            >
-              {demo ? 'Upload samples' : 'Upload'}
-            </NavLink>
-          )}
-          {has('APPROVER') && (
-            <NavLink href={links.waiting} current={route.page === 'waiting'} onClick={() => setMenuOpen(false)}>
-              Waiting for approval
-              <span className="nav-count" aria-label={`${waitingCount ?? 'Loading'} waiting for approval`}>
-                {waitingCount === null ? '–' : new Intl.NumberFormat('de-DE').format(waitingCount)}
-              </span>
-            </NavLink>
-          )}
-          <NavLink href={links.problems} current={route.page === 'problems'} onClick={() => setMenuOpen(false)}>
-            Problems
-          </NavLink>
-          {has('ADMIN') && (
-            <>
-              <NavLink href={links.audit} current={route.page === 'audit'} onClick={() => setMenuOpen(false)}>
-                Audit history
-              </NavLink>
-              <NavLink href={links.users} current={route.page === 'users'} onClick={() => setMenuOpen(false)}>
-                Users
-              </NavLink>
-            </>
-          )}
-          {ownPassword && (
-            <NavLink href={links.password} current={route.page === 'password'} onClick={() => setMenuOpen(false)}>
-              Change password
-            </NavLink>
-          )}
-        </nav>
-        <div className="sidebar-footer">
-          <span>{me.username}</span>
-          <button type="button" className="sidebar-logout" onClick={logout}>Log out</button>
-        </div>
-      </aside>
-      {menuOpen && (
-        <button
-          type="button"
-          className="sidebar-scrim"
-          aria-label="Close navigation menu"
-          onClick={() => setMenuOpen(false)}
-        />
-      )}
-      <div className="main-area">
-        {demo && <DemoBanner />}
-        <header className="workspace-bar">
+    <>
+      <button type="button" className="skip" onClick={() => main.current?.focus()}>Skip to content</button>
+      {demo && <DemoBanner />}
+      <header className="topbar" onKeyDown={(event) => event.key === 'Escape' && setMenuOpen(false)}>
+        <div className="topbar-row">
+          <a className="brand" href={links.dashboard}>E-invoicing platform</a>
           <button
             type="button"
-            className="menu-toggle"
-            aria-controls="sidebar-navigation"
+            className="secondary menu-toggle"
+            aria-controls="main-menu"
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen((open) => !open)}
           >
             Menu
           </button>
-          <span className="workspace-company">{me.companyName}</span>
-          <span className="workspace-user">{me.username}</span>
-        </header>
-        <main className="page-content">
-          {dashboardCountError && route.page !== 'dashboard' && (
-            <p className="error" role="alert">{dashboardCountError}</p>
-          )}
-          <Page me={me} route={route} aiEnabled={aiEnabled} demo={demo} onDashboardLoaded={dashboardLoaded} />
-        </main>
-      </div>
-    </div>
+          <span className="who">{me.username}, {me.companyName}</span>
+        </div>
+        <div id="main-menu" className={menuOpen ? 'menu menu-open' : 'menu'}>
+          <nav aria-label="Main">
+            <NavLink href={links.dashboard} current={on('dashboard')}>Overview</NavLink>
+            {has('APPROVER') && (
+              <NavLink href={links.waiting} current={on('waiting')}>
+                Waiting
+                <span className="nav-count" aria-label={`${waitingCount ?? 'Loading'} waiting for your decision`}>
+                  {waitingCount === null ? '–' : new Intl.NumberFormat('de-DE').format(waitingCount)}
+                </span>
+              </NavLink>
+            )}
+            <NavLink href={links.problems} current={on('problems')}>Problems</NavLink>
+            <NavLink href={links.invoices} current={on('invoices', 'invoice')}>Invoices</NavLink>
+            {has('UPLOADER') && (
+              <NavLink href={links.upload} current={on('upload', 'draft')}>{demo ? 'Add a sample' : 'Add an invoice'}</NavLink>
+            )}
+            {has('ADMIN') && (
+              <>
+                <NavLink href={links.audit} current={on('audit')}>Audit history</NavLink>
+                <NavLink href={links.users} current={on('users')}>Users</NavLink>
+              </>
+            )}
+          </nav>
+          <div className="account">
+            {ownPassword && <NavLink href={links.password} current={on('password')}>Change password</NavLink>}
+            <button type="button" className="link" onClick={logout}>Log out</button>
+          </div>
+        </div>
+      </header>
+      <main className="page" ref={main} tabIndex={-1}>
+        {countError && !on('dashboard') && <p className="error" role="alert">{countError}</p>}
+        <Page
+          me={me}
+          route={route}
+          aiEnabled={aiEnabled}
+          demo={demo}
+          onDashboardLoaded={dashboardLoaded}
+          onDecided={refreshCount}
+        />
+      </main>
+    </>
   );
 }
 
-function NavLink({
-  href,
-  current,
-  children,
-  onClick,
-}: {
-  href: string;
-  current: boolean;
-  children: ReactNode;
-  onClick: () => void;
-}) {
+function NavLink({ href, current, children }: { href: string; current: boolean; children: ReactNode }) {
   return (
-    <a href={href} aria-current={current ? 'page' : undefined} onClick={onClick}>
+    <a href={href} aria-current={current ? 'page' : undefined}>
       {children}
     </a>
   );
@@ -248,24 +222,34 @@ interface PageProps {
   aiEnabled: boolean;
   demo: DemoInfo | null;
   onDashboardLoaded: (data: DashboardData) => void;
+  onDecided: () => void;
 }
 
-function Page({ me, route, aiEnabled, demo, onDashboardLoaded }: PageProps) {
+function Page({ me, route, aiEnabled, demo, onDashboardLoaded, onDecided }: PageProps) {
   const role = requiredRole(route);
   if (role && !me.roles.includes(role)) {
     return <NotAllowed role={role} />;
   }
   switch (route.page) {
     case 'dashboard':
-      return <DashboardPage me={me} demo={demo} onDashboardLoaded={onDashboardLoaded} />;
+      return <OverviewPage me={me} demo={demo} aiEnabled={aiEnabled} onDashboardLoaded={onDashboardLoaded} />;
     case 'invoices':
-      return <InvoiceListPage />;
+      return <InvoiceListPage key="invoices" />;
     case 'waiting':
-      return <InvoiceListPage view="waiting" />;
+      return <InvoiceListPage key="waiting" view="waiting" />;
     case 'problems':
-      return <InvoiceListPage view="problems" />;
+      return <InvoiceListPage key="problems" view="problems" />;
     case 'invoice':
-      return <InvoiceDetailPage key={route.id} me={me} id={route.id} aiEnabled={aiEnabled} demo={demo} />;
+      return (
+        <InvoiceDetailPage
+          key={route.id}
+          me={me}
+          id={route.id}
+          aiEnabled={aiEnabled}
+          demo={demo}
+          onDecided={onDecided}
+        />
+      );
     case 'upload':
       return demo ? <SampleInvoicePage /> : <UploadPage aiEnabled={aiEnabled} />;
     case 'draft':
@@ -279,7 +263,7 @@ function Page({ me, route, aiEnabled, demo, onDashboardLoaded }: PageProps) {
     case 'not-found':
       return (
         <p>
-          This page does not exist. <a href={links.dashboard}>Go to the dashboard</a>.
+          This page does not exist. <a href={links.dashboard}>Go to the overview</a>.
         </p>
       );
   }

@@ -117,7 +117,7 @@ export function DraftPage({ me, id }: { me: Me; id: string }) {
   return (
     <>
       <h1>Check what the AI read</h1>
-      <p className="sub">These values were read by AI and can be wrong.</p>
+      <p>These values were read by AI and can be wrong.</p>
 
       {draft.status === 'CONFIRMED' && (
         <p className="note">
@@ -273,9 +273,9 @@ export function DraftPage({ me, id }: { me: Me; id: string }) {
             </p>
           )}
           {editable && (
-            <div className="draft-decision person-half">
+            <div className="draft-decision">
               <h2>You decide</h2>
-              <p className="sub">Nothing becomes an invoice before you confirm it.</p>
+              <p>Nothing becomes an invoice before you confirm it.</p>
               <div className="actions">
                 <button type="button" disabled={busy} onClick={confirm}>
                   Confirm and check

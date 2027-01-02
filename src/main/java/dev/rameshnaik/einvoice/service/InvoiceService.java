@@ -13,6 +13,7 @@ import dev.rameshnaik.einvoice.domain.Invoice;
 import dev.rameshnaik.einvoice.domain.InvoiceFormat;
 import dev.rameshnaik.einvoice.domain.InvoiceSource;
 import dev.rameshnaik.einvoice.domain.InvoiceStatus;
+import dev.rameshnaik.einvoice.domain.InvoiceView;
 import dev.rameshnaik.einvoice.parser.InvoiceReader;
 import dev.rameshnaik.einvoice.persistence.AuditLog;
 import dev.rameshnaik.einvoice.persistence.InvoiceRepository;
@@ -155,8 +156,12 @@ public class InvoiceService {
         return new ActionRefusedException(Reason.NOT_FOUND, "There is no invoice with id " + id + ".");
     }
 
-    public List<StoredInvoice> latest(Actor actor) {
-        return repository.findLatest(actor.companyId());
+    /** At most 100 invoices, the newest first. Nothing waits for someone who is not an approver. */
+    public List<StoredInvoice> list(Actor actor, InvoiceView view, UUID after, boolean approver) {
+        if (view == InvoiceView.WAITING && !approver) {
+            return List.of();
+        }
+        return repository.findPage(actor, view, after);
     }
 
     static String sha256(byte[] file) {

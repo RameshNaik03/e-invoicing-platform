@@ -54,6 +54,12 @@ export type InvoiceSource = 'XML' | 'PDF_ATTACHMENT' | 'AI_CONFIRMED';
 
 export type InvoiceFormat = 'XRECHNUNG' | 'ZUGFERD' | 'OTHER' | 'UNKNOWN';
 
+/** Mirrors InvoiceView.java. WAITING: open, and this user may decide. OPEN: open, whoever uploaded it. */
+export type InvoiceView = 'ALL' | 'OPEN' | 'WAITING' | 'PROBLEMS' | 'APPROVED' | 'REJECTED';
+
+/** InvoiceRepository.PAGE_SIZE: the most invoices one answer contains. */
+export const PAGE_SIZE = 100;
+
 export interface DashboardStatusTotal {
   status: InvoiceStatus;
   count: number;
@@ -77,6 +83,12 @@ export interface DashboardData {
   waitingForApproval: number;
   recentInvoices: Invoice[];
   recentActivity: AuditEvent[];
+  /** The open invoices this user may decide. Always 0 without the APPROVER role. */
+  waitingForYou: number;
+  /** At most 20, problems first, then by due date. For approvers only those they may decide. */
+  openInvoices: Invoice[];
+  /** The last 5 decisions in the company. */
+  lastDecisions: Invoice[];
 }
 
 /** GET /api/demo. Everything but `demo` only on a public demo server. */

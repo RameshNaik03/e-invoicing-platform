@@ -1,6 +1,7 @@
 package dev.rameshnaik.einvoice.api;
 
 import dev.rameshnaik.einvoice.domain.Actor;
+import dev.rameshnaik.einvoice.domain.Role;
 import dev.rameshnaik.einvoice.security.CurrentActor;
 import dev.rameshnaik.einvoice.service.DashboardService;
 import dev.rameshnaik.einvoice.service.DashboardService.DashboardData;
@@ -31,8 +32,11 @@ public class DashboardController {
         if (!PERIODS.contains(days)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "days must be 7, 30, or 90");
         }
-        boolean admin = authentication.getAuthorities().stream()
-                .anyMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN"));
-        return dashboard.get(actor, days, admin);
+        return dashboard.get(actor, days, has(authentication, Role.ADMIN), has(authentication, Role.APPROVER));
+    }
+
+    static boolean has(Authentication authentication, Role role) {
+        return authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("ROLE_" + role));
     }
 }

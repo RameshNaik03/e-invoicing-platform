@@ -34,8 +34,8 @@ export function ChangePasswordPage({ me }: { me: Me }) {
   return (
     <>
       <h1>Change password</h1>
-      <section className="panel">
-        <form onSubmit={submit} className="own-password" aria-label="Change password">
+      <section className="panel narrow">
+        <form onSubmit={submit} aria-label="Change password">
           <p className="hint">You stay logged in here. Everywhere else, {me.username} is logged out.</p>
           {/* Tells password managers which account this is. */}
           <input type="text" autoComplete="username" value={me.username} readOnly hidden />
