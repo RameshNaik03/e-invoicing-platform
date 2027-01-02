@@ -1,3 +1,12 @@
+import type { InvoiceFormat } from './types';
+
+export const FORMAT_LABELS: Record<InvoiceFormat, string> = {
+  XRECHNUNG: 'XRechnung',
+  ZUGFERD: 'ZUGFeRD',
+  OTHER: 'Other',
+  UNKNOWN: 'Unknown',
+};
+
 /** Money as in Germany, for example "1.190,00 €". A fixed locale keeps the screen and the tests the same. */
 export function money(amount: number | null, currency: string | null): string {
   if (amount === null) {
@@ -43,9 +52,4 @@ export function date(value: string | null): string {
 
 export function text(value: string | null): string {
   return value === null || value === '' ? '–' : value;
-}
-
-/** The letter in a person's circle. The demo users differ only after "demo-". */
-export function initial(username: string): string {
-  return username.replace(/^demo-/, '').charAt(0).toUpperCase();
 }

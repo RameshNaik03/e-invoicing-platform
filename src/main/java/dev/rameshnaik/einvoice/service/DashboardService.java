@@ -20,6 +20,7 @@ public class DashboardService {
 
     private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");
     private static final int RECENT_LIMIT = 5;
+    private static final int URGENT_LIMIT = 20;
 
     private final DashboardRepository dashboards;
     private final CompanyRepository companies;
@@ -34,7 +35,7 @@ public class DashboardService {
         this.auditLog = auditLog;
     }
 
-    public DashboardData get(Actor actor, int days, boolean admin) {
+    public DashboardData get(Actor actor, int days, boolean admin, boolean approver) {
         if (days != 7 && days != 30 && days != 90) {
             throw new IllegalArgumentException("days must be 7, 30, or 90");
         }
@@ -58,7 +59,9 @@ public class DashboardService {
         return new DashboardData(companies.name(actor.companyId()), days, sum(current), sum(previous),
                 statusTotals(current), statusTotals(previous), daysWithTotals, problems.withProblems(),
                 problems.withoutProblems(), dashboards.waitingForApproval(actor.companyId()),
-                invoices.findRecent(actor.companyId(), RECENT_LIMIT), activity);
+                invoices.findRecent(actor.companyId(), RECENT_LIMIT), activity,
+                approver ? dashboards.waitingFor(actor) : 0, invoices.findMostUrgent(actor, approver, URGENT_LIMIT),
+                invoices.findLastDecided(actor.companyId(), RECENT_LIMIT));
     }
 
     private static long sum(Map<InvoiceStatus, Long> values) {
@@ -71,11 +74,18 @@ public class DashboardService {
                 .toList();
     }
 
+    /**
+     * waitingForApproval counts every open invoice of the company; waitingForYou only those this user may decide, so it
+     * is 0 without the APPROVER role. openInvoices are the most urgent ones: for an approver those they may decide, for
+     * everyone else those of the company.
+     */
     public record DashboardData(String companyName, int days, long invoiceCount, long previousInvoiceCount,
                                 List<StatusTotal> totalsByStatus, List<StatusTotal> previousTotalsByStatus,
                                 List<DailyTotals> invoicesPerDay, long invoicesWithProblems,
                                 long invoicesWithoutProblems, long waitingForApproval,
-                                List<StoredInvoice> recentInvoices, List<AuditEvent> recentActivity) {
+                                List<StoredInvoice> recentInvoices, List<AuditEvent> recentActivity,
+                                long waitingForYou, List<StoredInvoice> openInvoices,
+                                List<StoredInvoice> lastDecisions) {
     }
 
     public record StatusTotal(InvoiceStatus status, long count) {

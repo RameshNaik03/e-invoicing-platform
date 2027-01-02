@@ -4,7 +4,7 @@ This app checks German e-invoices for mistakes, and a person then approves or re
 
 Live demo: https://e-invoicing-v90i.onrender.com (the first visit can take about a minute, because the free server sleeps).
 
-![An invoice with wrong VAT: the green half shows what the app checked, the yellow half is where a person decides](docs/invoice.png)
+![The overview: 16 invented invoices wait for a decision, the four with problems come first and are marked yellow](docs/invoice.png)
 
 A Java backend that reads German e-invoices (XRechnung in UBL or CII format, and ZUGFeRD / Factur-X PDFs),
 checks the calculations, finds duplicates and stores the result. Logged-in users with the right role then approve
@@ -65,16 +65,18 @@ it runs on a server.
 
 | Screen | Who sees it | What it does |
 |---|---|---|
-| Login | everyone | Username and password. A wrong one shows "Wrong username or password."; after 5 wrong ones the username waits 15 minutes. On a demo server it also lists the demo logins |
-| Invoices | any user | One row per invoice: what the app checked and what a person decided. Filter by waiting, approved or rejected |
-| Upload | UPLOADER | Choose an XML or PDF file; you land on the new invoice. With AI help on, a plain PDF gets a "Read with AI" button. On a demo server: buttons that create sample invoices instead |
-| Invoice | any user | The six checks with the problems found, the decision, amounts, history, and a link to the original file. Approvers also see Approve / Reject with a reason field and are told up front when a rule stops them (own upload, already decided, comment missing). With AI help on, an invoice with problems has an "Explain with AI" button |
+| Start page | everyone | An example invoice with a wrong VAT to try yourself, what the app can and cannot do, and the login. A wrong login shows "Wrong username or password."; after 5 wrong ones the username waits 15 minutes. On a demo server also "Start as uploader" and "Start as approver" |
+| Overview | any user | How many invoices wait for your decision (only those you may decide), the 20 most urgent ones with problems first, the last 30 days and the last decisions. Uploaders can add an invoice here |
+| Waiting | APPROVER | The open invoices you may decide. Your own uploads are not here |
+| Problems | any user | All invoices in which the app found a problem |
+| Invoices | any user | One row per invoice: what the check found and what a person decided. Filter by open, approved or rejected |
+| Add an invoice | UPLOADER | Choose or drop an XML or PDF file; you land on the new invoice. With AI help on, a plain PDF gets a "Read with AI" button. On a demo server: buttons that create sample invoices instead |
+| Invoice | any user | The problem in one sentence, amounts, details, the six checks, the decision, history, and a link to the original file. Approvers also choose reject or approve, with a reason, and are told up front when a rule stops them (own upload, already decided, comment missing). With AI help on, an invoice with problems has an "Explain with AI" button |
 | Check what the AI read | the UPLOADER who had the PDF read | The PDF next to a form with the values the AI read. Correct them, then Confirm or Discard |
 | Change password | any user except the demo users | Your current password and the new one, twice |
-| Admin | ADMIN | Users (create, reset password, disable) and the audit log |
+| Users, Audit history | ADMIN | Users (create, reset password, disable) and the audit log |
 
-**The app checks, you decide.** The dark green half of a page shows what the app checked by itself. The yellow half
-shows what a person decides. The rules' findings are grouped into six checks: required fields, line amounts, VAT,
+**The app checks, you decide.** Yellow always means that the app found a problem. The rules' findings are grouped into six checks: required fields, line amounts, VAT,
 totals, dates and duplicates (`frontend/src/checks.ts`). A test reads the codes from the Java source and fails if a
 code belongs to no check or to two. For wrong amounts the page shows "On the invoice" and "Should be". Both numbers
 are stored with the finding, never read out of its text, and the text below does not repeat them; findings saved before version 4 of the database show only
@@ -188,7 +190,7 @@ passwords for one username within 15 minutes, every login with that username get
 |---|---|---|
 | `POST /api/invoices` with form field `file` | UPLOADER | 201 saved, 400 unreadable file, 409 same file uploaded before in your company |
 | `POST /api/demo/invoices` with `{"kind": "CORRECT"}`, `"WRONG_VAT"` or `"MISSING_FIELDS"` | `demo-uploader` | Only on a demo server: 201 a new sample invoice, 429 with `Retry-After` when the hourly limit is reached. 404 everywhere else |
-| `GET /api/invoices` | any user | The newest 100 invoices with their problems. A problem found by comparing two amounts also has `expected` and `actual` |
+| `GET /api/invoices`, optional `?view=` `ALL`, `OPEN`, `WAITING`, `PROBLEMS`, `APPROVED` or `REJECTED`, and `&after={id}` | any user | The newest 100 invoices of this view with their problems, or the next 100 after the one with that id. `WAITING` holds only open invoices you may decide, so it is empty without the APPROVER role. A problem found by comparing two amounts also has `expected` and `actual` |
 | `GET /api/invoices/{id}` | any user | One invoice with its problems, or 404 |
 | `POST /api/invoices/{id}/approve`, optional body `{"comment": "..."}` | APPROVER | 200, 400 comment missing, 403 own upload, 404, 409 already decided |
 | `POST /api/invoices/{id}/reject`, body `{"reason": "..."}` | APPROVER | same as approve |
@@ -343,7 +345,7 @@ schema `integration_test`.
 
 With `DEMO_MODE=true` (as in `render.yaml`) the app becomes a public demo:
 
-- A dark banner on every page says that the invoices are invented and that all visitors share the same data.
+- A banner on every page says that the invoices are invented and that all visitors share the same data.
 - **No files.** The server refuses uploads and everything about AI drafts (403), for every user. Instead,
   `demo-uploader` has buttons that create a sample invoice: correct, wrong VAT, or missing fields (no due date and no
   buyer reference). Five invented sellers with different amounts take turns; the issue date is today and the due
@@ -358,8 +360,8 @@ With `DEMO_MODE=true` (as in `render.yaml`) the app becomes a public demo:
 - **Its own database.** The app refuses to start with `DEMO_MODE=true` if the database contains any invoice that
   `demo-uploader` did not create, because every visitor would see it. Start a demo with an empty database.
 - On every start it makes sure `demo-uploader` (UPLOADER) and `demo-approver` (APPROVER) exist, are enabled and have
-  `DEMO_PASSWORD`, so changing that variable and redeploying is enough. The login page lists them with a "Use"
-  button. Create an invoice as one, approve it as the other.
+  `DEMO_PASSWORD`, so changing that variable and redeploying is enough. The start page has a button
+  for each. Create an invoice as one, approve it as the other.
 - There is no demo admin, because an admin could create and disable users. Your own admin from
   `BOOTSTRAP_ADMIN_*` keeps its private password.
 - The demo users are not throttled: their password is public anyway, so throttling would only let anyone lock them.
@@ -441,7 +443,7 @@ To add a format, write a class that implements `InvoiceParser` and add it in `In
   `Secure` under `prod`. This is safe only because nothing but the proxy can reach the container.
 - **A strict Content-Security-Policy.** The browser runs only scripts and styles from this server, and only this
   server may show the app in a frame. Even if HTML got into a page, it could not load or run code.
-- **The fonts are our own files.** IBM Plex Sans and Mono come from npm and are served by the app, because the policy
+- **The font is our own file.** Atkinson Hyperlegible Next comes from npm and is served by the app, because the policy
   blocks other sites. It also blocks fonts inside the CSS, so the build never puts small files there
   (`assetsInlineLimit: 0`).
 - **Login throttling per username, not per address.** Behind a proxy the visitor's address comes from a header that
@@ -488,7 +490,7 @@ To add a format, write a class that implements `InvoiceParser` and add it in `In
 - **HTTPS only through a proxy.** The app itself speaks plain HTTP. HTTP Basic sends the password with every
   request, so without the `prod` profile the app listens only on 127.0.0.1, and the `prod` profile must only run
   behind an HTTPS proxy such as Render's.
-- The screens are in English only and show at most the newest 100 invoices and audit events (no paging).
+- The screens are in English only. The audit history shows at most the newest 100 events.
 - **The login throttle lives in memory.** It resets when the app restarts and is not shared if several instances
   run. It counts per username, so it does not stop someone from trying one password against many usernames, and
   anyone can block a known username for 15 minutes. There is no limit on requests in general: BCrypt makes every
@@ -513,5 +515,5 @@ To add a format, write a class that implements `InvoiceParser` and add it in `In
 5. **AI explanations and data extraction from plain PDFs, confirmed by a person** (done)
 6. **Docker image, cloud deployment and a live demo** (done)
 
-Ideas for later: paging, enabling a disabled user, a shared login throttle (for
+Ideas for later: paging in the audit history, enabling a disabled user, a shared login throttle (for
 several instances), and checks against the official XRechnung Schematron rules.

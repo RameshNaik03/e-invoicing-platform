@@ -1,3 +1,4 @@
+import { money } from './format';
 import type { Finding } from './types';
 
 /** One of the checks the app does. Every finding code of the server belongs to exactly one of them. */
@@ -104,8 +105,48 @@ export function summary(findings: Finding[]): string {
     .join('. ');
 }
 
+/** The wrong and the correct amount of the first finding that has both, or null. */
+export function wrongAmount(findings: Finding[], currency: string | null): string | null {
+  const found = findings.find((finding) => finding.expected !== null && finding.actual !== null);
+  return found ? `${money(found.actual, currency)}, should be ${money(found.expected, currency)}` : null;
+}
+
+/**
+ * The problem in one sentence, with the numbers if the app compared two amounts. More problems get a second, short
+ * sentence. Empty without a problem.
+ */
+export function explainProblem(findings: Finding[], total: number, currency: string | null): string {
+  if (findings.length === 0) {
+    return '';
+  }
+  const compared = findings.find((finding) => finding.expected !== null && finding.actual !== null);
+  const missing = missingNames(findings);
+  let sentence: string;
+  let explained = 1;
+  if (compared) {
+    const about = messageWithoutAmounts(compared);
+    sentence =
+      about === compared.message
+        ? about
+        : `${about} is ${money(compared.actual, currency)} on the invoice, but it should be ${money(compared.expected, currency)}.`;
+  } else if (missing.length > 0) {
+    const last = missing[missing.length - 1];
+    const list = missing.length === 1 ? last : `${missing.slice(0, -1).join(', ')} and ${last}`;
+    sentence = `The ${list} ${missing.length === 1 ? 'is' : 'are'} missing.`;
+    explained = missing.length;
+  } else {
+    sentence = findings[0].message;
+  }
+  const more = total - explained;
+  return more > 0 ? `${sentence} The app found ${more === 1 ? '1 more problem' : `${more} more problems`}.` : sentence;
+}
+
+function missingNames(findings: Finding[]): string[] {
+  return MISSING.filter(([code]) => findings.some((finding) => finding.code === code)).map(([, name]) => name);
+}
+
 function missingFields(findings: Finding[]): string {
-  const names = MISSING.filter(([code]) => findings.some((finding) => finding.code === code)).map(([, name]) => name);
+  const names = missingNames(findings);
   if (names.length > 2) {
     return `${names.length} required fields missing`;
   }

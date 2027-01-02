@@ -100,6 +100,9 @@ export function dashboard(overrides: Partial<DashboardData> = {}): DashboardData
     waitingForApproval: 0,
     recentInvoices: [],
     recentActivity: [],
+    waitingForYou: 0,
+    openInvoices: [],
+    lastDecisions: [],
     ...overrides,
   };
 }

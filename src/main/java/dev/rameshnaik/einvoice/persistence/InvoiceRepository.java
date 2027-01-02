@@ -7,6 +7,7 @@ import dev.rameshnaik.einvoice.domain.InvoiceFormat;
 import dev.rameshnaik.einvoice.domain.Invoice;
 import dev.rameshnaik.einvoice.domain.InvoiceSource;
 import dev.rameshnaik.einvoice.domain.InvoiceStatus;
+import dev.rameshnaik.einvoice.domain.InvoiceView;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -40,6 +41,12 @@ public class InvoiceRepository {
      */
     private static final String TOTAL = "TOTAL";
     private static final FindingReport NO_FINDINGS = new FindingReport(List.of(), 0);
+
+    /** The most invoices one answer contains. The screens ask for the next ones with the id of the last one. */
+    public static final int PAGE_SIZE = 100;
+
+    private static final String IS_OPEN = "status IN ('READY_FOR_APPROVAL', 'NEEDS_REVIEW')";
+    private static final String HAS_PROBLEMS = "EXISTS (SELECT 1 FROM finding f WHERE f.invoice_id = invoice.id)";
 
     private final JdbcTemplate jdbc;
 
@@ -105,13 +112,56 @@ public class InvoiceRepository {
                 .map(invoice -> invoice.with(reportsOf(List.of(id)).getOrDefault(id, NO_FINDINGS)));
     }
 
-    /** The newest 100 invoices of the company with their findings: always at most two queries, however many invoices there are. */
-    public List<StoredInvoice> findLatest(UUID companyId) {
-        List<StoredInvoice> latest = jdbc.query(
-                "SELECT " + COLUMNS + " FROM invoice WHERE company_id = ? ORDER BY uploaded_at DESC LIMIT 100",
-                (rs, row) -> toInvoice(rs), companyId);
-        Map<UUID, FindingReport> reports = reportsOf(latest.stream().map(invoice -> invoice.id()).toList());
-        return latest.stream().map(invoice -> invoice.with(reports.getOrDefault(invoice.id(), NO_FINDINGS))).toList();
+    /**
+     * The newest 100 invoices of one view, or the 100 after the invoice with the id {@code after}. An id of another
+     * company is the same as one that does not exist: nothing comes after it. Always at most two queries, however many
+     * invoices there are.
+     */
+    public List<StoredInvoice> findPage(Actor actor, InvoiceView view, UUID after) {
+        List<Object> values = new ArrayList<>();
+        String condition = switch (view) {
+            case ALL -> "TRUE";
+            case OPEN -> IS_OPEN;
+            case WAITING -> {
+                values.add(actor.username());
+                yield IS_OPEN + " AND uploaded_by IS DISTINCT FROM ?";
+            }
+            case PROBLEMS -> HAS_PROBLEMS;
+            case APPROVED -> "status = 'APPROVED'";
+            case REJECTED -> "status = 'REJECTED'";
+        };
+        if (after != null) {
+            condition += " AND (uploaded_at, id) < (SELECT a.uploaded_at, a.id FROM invoice a "
+                    + "WHERE a.id = ? AND a.company_id = ?)";
+            values.add(after);
+            values.add(actor.companyId());
+        }
+        return list(actor.companyId(), condition, values, "uploaded_at DESC, id DESC", PAGE_SIZE);
+    }
+
+    /** What to look at first: open invoices with problems, then the other open ones, each by due date. */
+    public List<StoredInvoice> findMostUrgent(Actor actor, boolean onlyWhatActorMayDecide, int limit) {
+        return list(actor.companyId(),
+                onlyWhatActorMayDecide ? IS_OPEN + " AND uploaded_by IS DISTINCT FROM ?" : IS_OPEN,
+                onlyWhatActorMayDecide ? List.of(actor.username()) : List.of(),
+                HAS_PROBLEMS + " DESC, due_date ASC NULLS LAST, uploaded_at ASC, id", limit);
+    }
+
+    /** The last decisions in the company, newest first. */
+    public List<StoredInvoice> findLastDecided(UUID companyId, int limit) {
+        return list(companyId, "decided_at IS NOT NULL", List.of(), "decided_at DESC, id", limit);
+    }
+
+    /** The condition and the order are always fixed texts from this class; values from outside only go in as parameters. */
+    private List<StoredInvoice> list(UUID companyId, String condition, List<Object> values, String order, int limit) {
+        List<Object> parameters = new ArrayList<>();
+        parameters.add(companyId);
+        parameters.addAll(values);
+        parameters.add(limit);
+        List<StoredInvoice> found = jdbc.query("SELECT " + COLUMNS + " FROM invoice WHERE company_id = ? AND "
+                + condition + " ORDER BY " + order + " LIMIT ?", (rs, row) -> toInvoice(rs), parameters.toArray());
+        Map<UUID, FindingReport> reports = reportsOf(found.stream().map(invoice -> invoice.id()).toList());
+        return found.stream().map(invoice -> invoice.with(reports.getOrDefault(invoice.id(), NO_FINDINGS))).toList();
     }
 
     /** The caller has checked the company. The findings of all these invoices in one query, in the order the rules reported them. */
@@ -156,11 +206,7 @@ public class InvoiceRepository {
 
     /** The newest invoices of one company. The limit is always a fixed application constant. */
     public List<StoredInvoice> findRecent(UUID companyId, int limit) {
-        List<StoredInvoice> recent = jdbc.query(
-                "SELECT " + COLUMNS + " FROM invoice WHERE company_id = ? ORDER BY uploaded_at DESC LIMIT ?",
-                (rs, row) -> toInvoice(rs), companyId, limit);
-        Map<UUID, FindingReport> reports = reportsOf(recent.stream().map(invoice -> invoice.id()).toList());
-        return recent.stream().map(invoice -> invoice.with(reports.getOrDefault(invoice.id(), NO_FINDINGS))).toList();
+        return list(companyId, "TRUE", List.of(), "uploaded_at DESC, id DESC", limit);
     }
 
     /** Invoices of other users in every company, and old ones without an uploader. Only for the check before a demo. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHECKS, checkResults, messageWithoutAmounts, summary } from './checks';
+import { CHECKS, checkResults, explainProblem, messageWithoutAmounts, summary } from './checks';
 import { finding } from './testData';
 
 /** The Java source itself, so a new rule on the server cannot be forgotten here. */
@@ -101,5 +101,26 @@ describe('the short summary', () => {
     for (const code of CHECKS[0].codes) {
       expect(summary([finding(code)]), code).toMatch(/^[A-Z].+ missing$/);
     }
+  });
+});
+
+describe('the problem in one sentence', () => {
+  const vat = finding('BR-CO-17', {
+    message: 'VAT at 19% should be 87.78, but the invoice says 69.30.',
+    expected: 87.78,
+    actual: 69.3,
+  });
+  const vatSentence = 'VAT at 19% is 69,30\u00a0€ on the invoice, but it should be 87,78\u00a0€.';
+
+  it.each([
+    ['nothing', [], 0, ''],
+    ['amounts', [vat], 1, vatSentence],
+    ['amounts and one more', [finding('BR-DE-15'), vat], 2, `${vatSentence} The app found 1 more problem.`],
+    ['more problems than are listed', [vat], 300, `${vatSentence} The app found 299 more problems.`],
+    ['one missing field', [finding('BR-02')], 1, 'The invoice number is missing.'],
+    ['missing fields', [finding('BR-DE-15'), finding('BR-CO-25')], 2, 'The due date and buyer reference are missing.'],
+    ['a problem without amounts', [finding('DUP-01')], 1, 'Message of DUP-01.'],
+  ])('explains %s', (_what, findings, total, expected) => {
+    expect(explainProblem(findings, total, 'EUR')).toBe(expected);
   });
 });

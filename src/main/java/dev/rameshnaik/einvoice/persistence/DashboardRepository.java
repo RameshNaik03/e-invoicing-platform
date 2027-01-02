@@ -1,5 +1,6 @@
 package dev.rameshnaik.einvoice.persistence;
 
+import dev.rameshnaik.einvoice.domain.Actor;
 import dev.rameshnaik.einvoice.domain.InvoiceStatus;
 import java.sql.Date;
 import java.time.Instant;
@@ -70,6 +71,16 @@ public class DashboardRepository {
                 SELECT count(*) FROM invoice
                 WHERE company_id = ? AND status IN ('READY_FOR_APPROVAL', 'NEEDS_REVIEW')
                 """, Long.class, companyId);
+        return count == null ? 0 : count;
+    }
+
+    /** The open invoices this approver may decide: all but their own uploads. */
+    public long waitingFor(Actor approver) {
+        Long count = jdbc.queryForObject("""
+                SELECT count(*) FROM invoice
+                WHERE company_id = ? AND status IN ('READY_FOR_APPROVAL', 'NEEDS_REVIEW')
+                  AND uploaded_by IS DISTINCT FROM ?
+                """, Long.class, approver.companyId(), approver.username());
         return count == null ? 0 : count;
     }
 

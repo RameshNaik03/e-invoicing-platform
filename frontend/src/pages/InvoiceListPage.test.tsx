@@ -38,38 +38,67 @@ describe('InvoiceListPage', () => {
     vi.spyOn(api, 'invoices').mockResolvedValue(INVOICES);
     render(<InvoiceListPage />);
 
-    expect(await screen.findByText('The newest 100 invoices from your company.')).toBeTruthy();
-    expect(screen.getAllByRole('columnheader').map((header) => header.textContent)).toEqual([
+    expect((await screen.findAllByRole('columnheader')).map((header) => header.textContent)).toEqual([
       'Invoice',
-      'The app checked',
-      'A person decides',
+      'What the check found',
+      'Decision',
+      'Due date',
+      'Total',
     ]);
     const cells = rows();
     expect(cells.map((row) => row[1])).toEqual([
-      '2 problemsDue date and buyer reference missing',
-      'All 6 checks passedNo problems found',
-      '1 problemVAT is wrong',
-      'All 6 checks passedNo problems found',
+      'Due date and buyer reference missing',
+      'No problems found',
+      'VAT is wrong',
+      'No problems found',
     ]);
-    expect(cells[0][2]).toContain('Waiting');
-    expect(cells[2][2]).toContain('Rejectedben: Wrong VAT amount');
-    expect(cells[3][2]).toContain('Approvedben, 25.12.2026');
-    expect(screen.getByRole('link', { name: 'A' }).getAttribute('href')).toBe('#/invoices/a');
-    expect(rows()[0][0]).toContain('A · Format: ');
+    expect(cells[0][2]).toBe('Open');
+    expect(cells[2][2]).toBe('Rejectedben, 25.12.2026Wrong VAT amount');
+    expect(cells[3][2]).toBe('Approvedben, 25.12.2026');
+    expect(screen.getByRole('link', { name: 'Muster Büro GmbH A' }).getAttribute('href')).toBe('#/invoices/a');
+    expect(cells[0][0]).toBe('Muster Büro GmbH AXRechnung');
   });
 
   it.each([
-    ['Waiting', ['A', 'B']],
-    ['Approved', ['D']],
-    ['Rejected', ['C']],
-    ['All', ['A', 'B', 'C', 'D']],
-  ])('filters by %s', async (name, expected) => {
-    vi.spyOn(api, 'invoices').mockResolvedValue(INVOICES);
+    ['Open', 'OPEN'],
+    ['Approved', 'APPROVED'],
+    ['Rejected', 'REJECTED'],
+  ])('lets the server filter by %s', async (name, view) => {
+    const load = vi.spyOn(api, 'invoices').mockResolvedValue(INVOICES);
     render(<InvoiceListPage />);
+    await screen.findByRole('table');
+    expect(load).toHaveBeenLastCalledWith('ALL');
 
-    await userEvent.click(await screen.findByRole('button', { name }));
+    await userEvent.click(screen.getByRole('button', { name }));
 
-    expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(expected);
+    expect(load).toHaveBeenLastCalledWith(view);
     expect(screen.getByRole('button', { name }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it.each([
+    ['waiting' as const, 'WAITING', 'No invoices wait for your decision.'],
+    ['problems' as const, 'PROBLEMS', 'No invoices with problems.'],
+  ])('asks the server for the page %s', async (page, view, empty) => {
+    const load = vi.spyOn(api, 'invoices').mockResolvedValue([]);
+    render(<InvoiceListPage view={page} />);
+    expect(await screen.findByText(empty)).toBeTruthy();
+    expect(load).toHaveBeenCalledWith(view);
+  });
+
+  it('shows more than 100 invoices step by step', async () => {
+    const all = Array.from({ length: 130 }, (_, index) => invoice({ id: `id-${index}`, number: `N-${index}` }));
+    const load = vi.spyOn(api, 'invoices').mockImplementation(async (_view, after) => {
+      const start = after ? all.findIndex((one) => one.id === after) + 1 : 0;
+      return all.slice(start, start + 100);
+    });
+    render(<InvoiceListPage view="waiting" />);
+    await screen.findByRole('table');
+    expect(rows().length).toBe(100);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Show more' }));
+
+    expect(load).toHaveBeenLastCalledWith('WAITING', 'id-99');
+    expect(rows().length).toBe(130);
+    expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
   });
 });

@@ -1,8 +1,8 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, ApiError } from '../api';
-import { draft } from '../testData';
+import { draft, invoice } from '../testData';
 import { UploadPage } from './UploadPage';
 
 const PLAIN_PDF_ERROR = new ApiError(
@@ -62,5 +62,22 @@ describe('UploadPage', () => {
 
     expect((await screen.findByRole('alert')).textContent).toBe('The PDF file is damaged or cannot be read.');
     expect(screen.queryByRole('button', { name: 'Read with AI' })).toBeNull();
+  });
+
+  it('takes a dropped file, but only one, and uploads it after a click', async () => {
+    const upload = vi.spyOn(api, 'upload').mockResolvedValue(invoice());
+    render(<UploadPage aiEnabled={false} />);
+    const file = new File(['<Invoice/>'], 'dropped.xml', { type: 'text/xml' });
+    const area = screen.getByTestId('drop-area');
+
+    fireEvent.drop(area, { dataTransfer: { files: [file, file] } });
+    expect(screen.getByRole('alert').textContent).toBe('Drop one file at a time.');
+
+    fireEvent.drop(area, { dataTransfer: { files: [file] } });
+    expect(screen.getByText('dropped.xml')).toBeTruthy();
+    expect(upload).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Upload' }));
+
+    expect(upload).toHaveBeenCalledWith(file);
   });
 });

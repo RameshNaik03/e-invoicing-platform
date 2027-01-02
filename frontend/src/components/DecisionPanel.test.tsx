@@ -10,7 +10,23 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const choose = (name: 'Reject' | 'Approve') => userEvent.click(screen.getByRole('radio', { name }));
+
 describe('DecisionPanel', () => {
+  it('suggests no decision and sends nothing until one is chosen', async () => {
+    const approve = vi.spyOn(api, 'approve');
+    const reject = vi.spyOn(api, 'reject');
+    render(<DecisionPanel me={approver} invoice={invoice()} onDecided={() => {}} />);
+    expect(screen.getAllByRole<HTMLInputElement>('radio').map((radio) => radio.checked)).toEqual([false, false]);
+    expect(screen.getAllByRole('button').length).toBe(1);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save decision' }));
+
+    expect(screen.getByRole('alert').textContent).toBe('Choose reject or approve first.');
+    expect(approve).not.toHaveBeenCalled();
+    expect(reject).not.toHaveBeenCalled();
+  });
+
   it('shows the four-eyes rule instead of buttons on your own upload', () => {
     const both = {
       username: 'anna',
@@ -44,6 +60,7 @@ describe('DecisionPanel', () => {
     const reject = vi.spyOn(api, 'reject');
     render(<DecisionPanel me={approver} invoice={invoice()} onDecided={() => {}} />);
 
+    await choose('Reject');
     await userEvent.click(screen.getByRole('button', { name: 'Reject invoice' }));
 
     expect(screen.getByRole('alert').textContent).toBe('A reason is required to reject an invoice.');
@@ -54,6 +71,7 @@ describe('DecisionPanel', () => {
     const approve = vi.spyOn(api, 'approve');
     render(<DecisionPanel me={approver} invoice={invoice({ status: 'NEEDS_REVIEW' })} onDecided={() => {}} />);
 
+    await choose('Approve');
     await userEvent.click(screen.getByRole('button', { name: 'Approve anyway' }));
 
     expect(screen.getByRole('alert').textContent).toContain('Write a comment');
@@ -66,6 +84,7 @@ describe('DecisionPanel', () => {
     const onDecided = vi.fn();
     render(<DecisionPanel me={approver} invoice={invoice()} onDecided={onDecided} />);
 
+    await choose('Reject');
     await userEvent.type(screen.getByLabelText('Your reason'), '  Wrong buyer ');
     await userEvent.click(screen.getByRole('button', { name: 'Reject invoice' }));
 
@@ -75,7 +94,7 @@ describe('DecisionPanel', () => {
 
   const reasons = () => screen.getAllByRole('option').map((option) => option.textContent);
 
-  it('offers only the fixed reject reasons first when the demo invoice has problems', async () => {
+  it('offers only the fixed reasons for the chosen decision in the demo', async () => {
     const rejected = invoice({ status: 'REJECTED', decisionComment: 'Wrong VAT amount' });
     const reject = vi.spyOn(api, 'reject').mockResolvedValue(rejected);
     render(
@@ -83,7 +102,9 @@ describe('DecisionPanel', () => {
     );
 
     expect(screen.queryByRole('textbox')).toBeNull();
-    expect(reasons()).toEqual(['Choose a reason to reject', 'Wrong VAT amount', 'Not our order']);
+    expect(screen.getByLabelText<HTMLSelectElement>('Your reason').disabled).toBe(true);
+    await choose('Reject');
+    expect(reasons()).toEqual(['Choose a reason', 'Wrong VAT amount', 'Not our order']);
     await userEvent.selectOptions(screen.getByLabelText('Your reason'), 'Wrong VAT amount');
     await userEvent.click(screen.getByRole('button', { name: 'Reject invoice' }));
 
@@ -95,14 +116,16 @@ describe('DecisionPanel', () => {
     render(
       <DecisionPanel me={approver} invoice={invoice({ status: 'NEEDS_REVIEW' })} onDecided={() => {}} demo={DEMO} />,
     );
+    await choose('Reject');
     await userEvent.selectOptions(screen.getByLabelText('Your reason'), 'Wrong VAT amount');
 
+    await choose('Approve');
     await userEvent.click(screen.getByRole('button', { name: 'Approve anyway' }));
 
     expect(approve).not.toHaveBeenCalled();
-    expect(reasons()).toEqual(['Choose a reason to approve', 'Checked with the supplier']);
+    expect(reasons()).toEqual(['Choose a reason', 'Checked with the supplier']);
     expect(screen.getByLabelText<HTMLSelectElement>('Your reason').value).toBe('');
-    expect(screen.getByRole('status').textContent).toContain('reasons to approve');
+    expect(screen.getByRole('alert').textContent).toContain('Write a comment');
 
     await userEvent.selectOptions(screen.getByLabelText('Your reason'), 'Checked with the supplier');
     await userEvent.click(screen.getByRole('button', { name: 'Approve anyway' }));
@@ -110,11 +133,12 @@ describe('DecisionPanel', () => {
     expect(approve).toHaveBeenCalledWith('11111111-2222-3333-4444-555555555555', 'Checked with the supplier');
   });
 
-  it('approves a demo invoice without problems with one click and no reason', async () => {
+  it('approves a demo invoice without problems without a reason', async () => {
     const approve = vi.spyOn(api, 'approve').mockResolvedValue(invoice({ status: 'APPROVED' }));
     render(<DecisionPanel me={approver} invoice={invoice()} onDecided={() => {}} demo={DEMO} />);
 
-    expect(reasons()).toEqual(['No reason (optional)', 'Checked with the supplier']);
+    await choose('Approve');
+    expect(reasons()).toEqual(['No reason', 'Checked with the supplier']);
     await userEvent.click(screen.getByRole('button', { name: 'Approve invoice' }));
 
     expect(approve).toHaveBeenCalledWith('11111111-2222-3333-4444-555555555555', '');
@@ -133,6 +157,7 @@ describe('DecisionPanel', () => {
     );
     render(<DecisionPanel me={approver} invoice={invoice()} onDecided={() => {}} />);
 
+    await choose('Approve');
     await userEvent.click(screen.getByRole('button', { name: 'Approve invoice' }));
 
     expect(screen.getByRole('alert').textContent).toBe(

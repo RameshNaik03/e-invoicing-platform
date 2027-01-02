@@ -34,20 +34,15 @@ export function AdminPage({ me }: { me: Me }) {
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <p className="eyebrow">Administration</p>
-          <h1>Users</h1>
-          <p className="sub">Manage access for people in your company.</p>
-        </div>
-      </div>
+      <h1>Users</h1>
+      <p>Manage access for people in your company.</p>
       {error && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
 
-      <section className="panel" aria-label="Users">
+      <section aria-label="Users">
         <table className="stack" role="table">
           <thead role="rowgroup">
             <tr role="row">
@@ -88,7 +83,6 @@ export function AdminPage({ me }: { me: Me }) {
         )}
         <CreateUserForm onCreated={load} />
       </section>
-
     </>
   );
 }
@@ -116,8 +110,8 @@ function ResetPasswordForm({ username, onDone, onClose }: { username: string; on
   }
 
   return (
-    <form onSubmit={submit} className="create-user" aria-label={`Reset the password of ${username}`}>
-      <h3>Reset the password of {username}</h3>
+    <form onSubmit={submit} className="panel narrow" aria-label={`Reset the password of ${username}`}>
+      <h2>Reset the password of {username}</h2>
       <p className="hint">The old password stops working at once and {username} is logged out everywhere.</p>
       <label htmlFor="reset-password">New password (at least 12 characters)</label>
       <input
@@ -178,8 +172,8 @@ function CreateUserForm({ onCreated }: { onCreated: () => void }) {
   }
 
   return (
-    <form onSubmit={submit} className="create-user">
-      <h3>New user</h3>
+    <form onSubmit={submit} className="panel narrow">
+      <h2>New user</h2>
       <label htmlFor="new-username">Username</label>
       <input id="new-username" value={username} onChange={(e) => setUsername(e.target.value)} required />
       <label htmlFor="new-password">Password (at least 12 characters)</label>
